@@ -1,0 +1,274 @@
+import { foldedMap } from "./paper";
+import { read, type Catalog } from "./world/catalog";
+import { terrain, type Position } from "./world/walking";
+
+const names = { eda: "开发区", lingshui: "凌水", panjin: "盘锦" };
+export type Campus = keyof typeof names;
+const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export function controls(id: Campus, current: Catalog, actions: {
+  pause: (paused: boolean) => void;
+  position: Position;
+  jump: (p: Position) => void;
+  chat: (text: string) => void;
+}) {
+  const atlas = element<HTMLDialogElement>("atlas");
+  const conversation = element<HTMLDialogElement>("conversation");
+  const form = conversation.querySelector("form")!;
+  const input = form.querySelector("input")!;
+  const messages = element("messages");
+  const recent = element("recent");
+  const [west, east] = atlas.querySelectorAll("canvas");
+  const canvas = document.createElement("canvas");
+  const pins = element("pins");
+  const hint = element("hint");
+  const tabs = element("tabs");
+  const paper = foldedMap(atlas);
+  const identity = element("identity");
+  let selected = id;
+  let map: Catalog | undefined;
+  let online = false;
+  let scale = 1, left = 0, top = 0;
+  input.placeholder = "发送到" + names[id] + "校区";
+
+  function draw() {
+    if (!map || !atlas.open) return;
+    const { width, height, materials, materialRuns, buildings, landmarks } = map;
+    const w = west.clientWidth + east.clientWidth, h = west.clientHeight;
+    scale = Math.min(w / width, h / height);
+    left = (w - width * scale) / 2;
+    top = (h - height * scale) / 2;
+    const ratio = Math.min(2, devicePixelRatio);
+    canvas.width = w * ratio;
+    canvas.height = h * ratio;
+    const ctx = canvas.getContext("2d")!;
+    ctx.scale(ratio, ratio);
+    ctx.translate(left, top);
+    ctx.scale(scale, scale);
+    const ground = document.createElement("canvas");
+    ground.width = width;
+    ground.height = height;
+    const surface = ground.getContext("2d")!;
+    const colors: Record<string, string> = {
+      outside: "#e1e9df", grass: "#c1d9be", woodland: "#94bf9f", water: "#83bed4",
+      asphalt: "#ffffff", path: "#fffbed", "red-walk": "#dfa58b", track: "#d98e71",
+      field: "#a4ce8a", court: "#79b9a5",
+    };
+    let offset = 0;
+    for (let i = 0; i < materialRuns.length; i += 2) {
+      surface.fillStyle = colors[materials[materialRuns[i+1]]] ?? "#dedad0";
+      const end = offset + materialRuns[i];
+      while (offset < end) {
+        const n = Math.min(end - offset, width - offset % width);
+        surface.fillRect(offset % width, Math.floor(offset / width), n, 1);
+        offset += n;
+      }
+    }
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(ground, 0, 0);
+    ctx.fillStyle = "#778d99";
+    ctx.strokeStyle = "#536d78";
+    for (const b of buildings) {
+      ctx.beginPath();
+      for (const ring of [b.footprint, ...(b.holes ?? [])]) {
+        ctx.moveTo(...ring[0]);
+        for (const p of ring) ctx.lineTo(...p);
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
+      ctx.stroke();
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.font = "bold 12px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    function marker(x: number, z: number, number?: number) {
+      const px = left + x * scale, py = top + z * scale;
+      ctx.beginPath();
+      ctx.arc(px, py, number ? 10 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = number ? "#163e54" : "#db4229";
+      ctx.fill();
+      ctx.strokeStyle = "#fffaf0";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "white";
+      if (number) ctx.fillText(String(number), px, py);
+    }
+    landmarks.forEach(([, x, z], i) => marker(x, z, i + 1));
+    if (selected === id) marker(actions.position.x, actions.position.z);
+    // Split the same print at the hinge so each leaf can rotate independently.
+    for (const leaf of [west, east]) {
+      leaf.width = Math.round(leaf.clientWidth * ratio);
+      leaf.height = canvas.height;
+      leaf.getContext("2d")!.drawImage(canvas, leaf === west ? 0 : -west.width, 0);
+      leaf.onclick = e => {
+        const x = e.offsetX + (leaf === west ? 0 : west.clientWidth);
+        const z = e.offsetY;
+        const pin = landmarks.find(([, px, pz]) =>
+          Math.hypot(left + px * scale - x, top + pz * scale - z) <= 12);
+        if (pin) choose(pin[1], pin[2]);
+        else choose((x - left) / scale, (z - top) / scale);
+      };
+    }
+  }
+
+  function choose(x: number, z: number) {
+    if (!map || atlas.classList.contains("folding")) return;
+    if (!online) { hint.textContent = "连接恢复后可传送"; return; }
+    if (x < 0 || z < 0 || x >= map.width || z >= map.height) { hint.textContent = "请选择校区范围内的地点"; return; }
+    const { open } = terrain(map);
+    // Find the closest walkable cell around a building or shoreline.
+    let target: Position | undefined;
+    let best = 100 ** 2;
+    for (let dx = -100; dx <= 100; dx++) {
+      for (let dz = -100; dz <= 100; dz++) {
+        const d = dx * dx + dz * dz;
+        if (d >= best) continue;
+        const px = Math.floor(x) + dx + 0.5, pz = Math.floor(z) + dz + 0.5;
+        if (open(px, pz)) { best = d; target = { x: px, z: pz }; }
+      }
+    }
+    if (!target) { hint.textContent = "附近没有可通行地面"; return; }
+    if (selected === id) {
+      actions.jump(target);
+      fold();
+    } else {
+      const url = `?campus=${selected}&x=${target.x}&z=${target.z}`;
+      void fold().then(() => { location.search = url; });
+    }
+  }
+  element("spawn").onclick = () => { if (map) choose(...map.spawn); };
+  let request = 0;
+  async function select(campus: Campus, animate = false) {
+    const token = ++request;
+    const forward = Object.keys(names).indexOf(campus) > Object.keys(names).indexOf(selected);
+    const flip = animate && campus !== selected;
+
+    selected = campus;
+    map = undefined;
+    element("mapTitle").textContent = names[campus] + "校区";
+    if (!animate) west.width = east.width = 1;
+    pins.replaceChildren();
+    hint.textContent = "正在加载地图";
+    for (const child of tabs.children) child.setAttribute("aria-pressed", String(child.id === campus));
+    try {
+      const data = campus === id ? current : await read<Catalog>(`/campuses/${campus}/stream/index.json`);
+      if (token !== request || !atlas.open) return;
+      map = data;
+      hint.textContent = "点选地点传送";
+      data.landmarks.forEach(([label, x, z], i) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.dataset.index = String(i + 1);
+        button.onclick = () => choose(x, z);
+        pins.append(button);
+      });
+      if (flip) paper.turn(forward ? east : west, forward ? west : east, draw);
+      else draw();
+    } catch {
+      if (token === request) hint.textContent = "加载失败，点击校区重试";
+    }
+  }
+  for (const campus of Object.keys(names) as Campus[]) {
+    const tab = document.createElement("button");
+    tab.id = campus;
+    tab.textContent = names[campus];
+    tab.onclick = () => {
+      paper.center();
+      void select(campus, true);
+    };
+    tabs.append(tab);
+  }
+  addEventListener("resize", draw);
+  function show(dialog: HTMLDialogElement) {
+    actions.pause(true);
+    dialog.showModal();
+    if (dialog === atlas) {
+      paper.center();
+      void select(id);
+      atlas.classList.add("raised");
+    } else {
+      recent.replaceChildren();
+      input.focus();
+      messages.scrollTop = messages.scrollHeight;
+    }
+  }
+  async function fold() {
+    if (atlas.classList.contains("folding")) return;
+    atlas.classList.add("folding");
+    request++;
+    atlas.querySelector(".turn")?.remove();
+    await paper.fold();
+    atlas.close();
+    atlas.classList.remove("raised", "folding");
+  }
+  atlas.oncancel = e => { e.preventDefault(); fold(); };
+  for (const dialog of [atlas, conversation]) {
+    const close = dialog === atlas ? fold : () => conversation.close();
+    for (const button of dialog.querySelectorAll<HTMLButtonElement>(".close")) button.onclick = close;
+    dialog.onclose = () => {
+      if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+      actions.pause(false);
+    };
+    dialog.onclick = e => {
+      if (e.target === atlas) fold();
+      if (dialog === conversation) {
+        const b = conversation.getBoundingClientRect();
+        if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) close();
+      }
+    };
+  }
+  element("mapButton").onclick = () => show(atlas);
+  element("chatButton").onclick = () => show(conversation);
+  addEventListener("keydown", e => {
+    if (e.repeat || e.isComposing || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === "KeyM") {
+      e.preventDefault();
+      if (atlas.open) fold(); else show(atlas);
+    } else if (e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      show(conversation);
+    }
+  });
+  form.onsubmit = e => {
+    e.preventDefault();
+    if (online && input.value.trim()) {
+      actions.chat(input.value.trim());
+      input.value = "";
+      conversation.close();
+    }
+  };
+  return {
+    get mapOpen() { return atlas.open; },
+    status(label: string, connected: boolean) {
+      online = connected;
+      identity.title = label;
+      identity.classList.toggle("online", connected);
+      if (!connected) element("name").textContent = label;
+      form.querySelector("button")!.disabled = !connected;
+    },
+    name(value: string) {
+      const name = element("name");
+      if (name.textContent !== value) name.textContent = value;
+    },
+    chat(text: string, name?: string) {
+      const line = document.createElement("p");
+      if (name) {
+        const author = document.createElement("b");
+        author.textContent = name;
+        line.append(author, " ");
+      }
+      if (!name) line.className = "notice";
+      line.append(text);
+      messages.append(line);
+      if (messages.childElementCount > 80) messages.firstElementChild!.remove();
+      messages.scrollTop = messages.scrollHeight;
+      if (!conversation.open) {
+        const copy = line.cloneNode(true) as HTMLElement;
+        recent.append(copy);
+        if (recent.childElementCount > 3) recent.firstElementChild!.remove();
+        setTimeout(() => copy.remove(), 5500);
+      }
+    },
+  };
+}
