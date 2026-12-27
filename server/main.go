@@ -40,6 +40,7 @@ func guestNumber(key []byte, ip string) uint32 {
 
 func main() {
 	app := pocketbase.NewWithConfig(pocketbase.Config{DefaultDataDir: ".local/pb_data_3d"})
+	dist := app.RootCmd.PersistentFlags().String("dist", "dist", "Directory containing the built game")
 	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		e.InstallerFunc = nil
 		key, err := guestKey(app.DataDir())
@@ -48,7 +49,7 @@ func main() {
 		}
 		rooms := map[string]*room{}
 		for _, id := range []string{"eda", "lingshui", "panjin"} {
-			grid, err := loadGrid("dist/campuses/" + id + "/stream/index.json")
+			grid, err := loadGrid(filepath.Join(*dist, "campuses", id, "stream", "index.json"))
 			if err != nil {
 				return err
 			}
@@ -61,7 +62,14 @@ func main() {
 			}
 			return room.connect(r, guestNumber(key, r.RealIP()))
 		})
-		e.Router.GET("/{path...}", apis.Static(os.DirFS("dist"), false))
+		static := apis.Static(os.DirFS(*dist), false)
+		e.Router.GET("/{path...}", func(r *core.RequestEvent) error {
+			if filepath.Base(r.Request.URL.Path) == "index.json" {
+				r.Response.Header().Set("X-DLUT-Multiplayer", "1")
+				r.Response.Header().Set("Cache-Control", "no-store")
+			}
+			return static(r)
+		})
 		return e.Next()
 	})
 	if err := app.Start(); err != nil {

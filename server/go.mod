@@ -1,4 +1,4 @@
-module github.com/saurlax/dlut-online
+module github.com/saurlax/dlut-online/server
 
 go 1.27
 

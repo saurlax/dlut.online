@@ -19,7 +19,15 @@
 
 ## 构建与加载
 
-在仓库根目录运行 `pnpm build`。[构建插件](../scripts/campus.ts)调用 [Blender 导出脚本](../scripts/blender.py)，从临时目录读取结果，按校区输出到 `dist/campuses/<校区标识>/`。构建只在内存中调整导出原点。可通过 `DO_BLENDER` 指定 Blender 可执行文件，默认查找 Windows 标准安装位置或 PATH 中的 `blender`。
+在仓库根目录执行 `pnpm dev` 或 `pnpm build` 时，[资源准备脚本](../scripts/assets.ts)逐校区检查输入和输出。生成的地图与模型位于 `public/campuses/<校区标识>/`。该目录由构建脚本管理，手工维护的图标等文件放在 `public/` 的其他位置。Vite 使用默认静态目录，生产构建时将其内容复制到 `dist/`。
+
+1. 优先读取对应的 `campuses/<校区标识>.blend`。[导出脚本](../scripts/campus.ts)调用 [Blender](../scripts/blender.py)，在内存中调整导出原点。可通过 `DO_BLENDER` 指定可执行文件，默认查找 Windows 标准安装位置或 PATH 中的 `blender`。
+2. 缺少源文件的校区从 `.local/campuses.zip` 提取。没有本地包时，[下载器](../scripts/download.ts)使用 [assets.json](../assets.json) 的 `version` 作为 GitHub Release 标签，下载 `campuses.zip`。下载包按 `sha256` 缓存在 `.cache/releases/`，解压前验证摘要。版本和摘要均为空时需提供源文件或本地包。
+3. `.cache/<校区标识>.json` 记录输入摘要和输出文件清单。源文件或资源包发生变化、输出缺失时，重新生成对应校区。修改共用导出脚本、通行网格算法或 gltfpack 版本后，重新导出所有使用 Blender 源文件的校区。
+
+需要分发时执行 `pnpm build:assets`。[打包脚本](../scripts/pack.ts)先更新资源，再将 `public/campuses/` 打包为 `.local/campuses.zip` 并打印 SHA-256。该命令会覆盖同名本地包。
+
+## 运行时文件
 
 - `models/` 存放各栋建筑的 GLB。开发区使用 gltfpack 的 Meshopt 压缩和 16 位位置量化，中景额外使用 `-si 0.2 -se 0.00035 -sp` 简化。两档相同的图像按内容哈希复用。凌水与盘锦各栋使用一档模型。三个校区的远景体块均由浏览器按轮廓生成。
 - `stream/index.json` 包含地图尺寸、地表游程、通行区间、出生点、地标、建筑轮廓和资源地址。[通行网格生成器](../scripts/walkable.ts)将校区外部、水面和建筑内部标为不可通行，按奇偶规则保留中庭。浏览器和 Go 服务共用按行排列的左闭右开区间。

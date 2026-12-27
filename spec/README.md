@@ -1,6 +1,6 @@
 # DLUT Online 功能规范
 
-DLUT Online 支持三个校区的第一人称多人漫游。浏览器负责显示和输入，Go 服务管理游客、移动、传送与校区聊天。
+DLUT Online 支持三个校区的第一人称单机和多人漫游。浏览器负责显示和输入，Go 服务管理游客、移动、传送与校区聊天。
 
 | 功能 | 负责的行为 |
 | --- | --- |
@@ -12,7 +12,7 @@ DLUT Online 支持三个校区的第一人称多人漫游。浏览器负责显�
 
 ## 运行流程
 
-[地图构建工具](../scripts/campus.ts)从各校区的 Blender 场景生成建筑模型、地图索引和植被分块。[页面入口](../src/main.ts)按地址选择校区，读取索引后创建场景并连接[游戏服务](../server/)。服务端读取同一份索引，校验客户端输入并同步玩家位置。
+[地图构建工具](../scripts/campus.ts)从各校区的 Blender 场景生成建筑模型、地图索引和植被分块。[页面入口](../src/main.ts)按地址选择校区，读取索引后创建场景。静态站点由浏览器处理移动与传送。[游戏服务](../server/)托管站点时，服务端读取同一份索引，校验客户端输入并同步玩家位置。
 
 ## 目录
 
@@ -20,36 +20,34 @@ DLUT Online 支持三个校区的第一人称多人漫游。浏览器负责显�
 | --- | --- |
 | [index.html](../index.html) | 站点入口 |
 | [src/](../src/) | 漫游逻辑、输入与渲染 |
-| [server/](../server/) | Go、PocketBase 和 Pion 实时通信 |
+| [server/](../server/) | 独立 Go 模块，使用 PocketBase 和 Pion |
 | [campuses/](../campuses/) | 每个校区一个本地 Blender 文件 |
 | [scripts/](../scripts/) | [编辑与导出校区](campus.md#编辑校区)、构建地图索引和植被分块 |
 | `references/` | 本地原始参考资料，来源见[署名说明](campus.md#资料来源) |
-| `dist/` | 服务端使用的站点和地图索引 |
+| [assets.json](../assets.json) | 校园资源包的发布标签与 SHA-256 |
+| `public/` | 静态文件，Git 忽略其中自动生成的 `campuses/` |
+| `.cache/` | 校区构建记录和下载缓存 |
+| `dist/` | 单机与联机共用的完整站点 |
 
 ## 本地运行
 
-准备 Node.js 24–26、pnpm 11.6.0、Go 1.27 和 Blender 5.1，按[校园数据](campus.md)放好三个本地源文件。在仓库根目录运行以下命令。
+使用 Node.js 24–26 和 pnpm 11.6.0，在根目录执行 `pnpm install --frozen-lockfile`。按[校园资源规则](campus.md#构建与加载)准备输入。首次发布资源前可直接使用 Blender 5.1 和三个校区源文件，或将已有资源包放到 `.local/campuses.zip`。
 
-```sh
-pnpm install --frozen-lockfile
-pnpm build
-go run ./server serve --http=127.0.0.1:8415
-```
+| 根目录命令 | 作用 |
+| --- | --- |
+| `pnpm dev` | 准备校园资源并启动 Vite 单机开发 |
+| `pnpm build` | 增量更新校园资源并构建站点到 `dist/` |
+| `pnpm build:assets` | 按需生成分发包 `.local/campuses.zip` |
+| `pnpm preview` | 本地预览构建后的单机站点 |
+| `pnpm dev:server` | 使用 Go 1.27 启动[联机站点](http://127.0.0.1:8415/)，需要先构建 `dist/` |
+| `pnpm build:server` | 编译服务端到 `.local/bin/` |
+| `pnpm test` | 前端类型检查、Go 测试和 vet |
+| `pnpm build:web` | CI 只编译客户端到 `.local/client-check/`，无需校园资源 |
 
-打开 [本地站点](http://127.0.0.1:8415/)。同一浏览器打开两个标签页即可测试联机。PocketBase 数据与游客密钥默认保存在 `.local/pb_data_3d/`。
+修改 Blender 场景或通行规则后重启 Vite 即可更新单机开发站点。联机环境还需重新执行 `pnpm build` 并重启 Go 服务，确保双方使用相同的通行网格。
 
-前端开发时保持 Go 服务运行，在另一个终端执行 `pnpm dev`。Vite 将校区资源请求和游戏 WebSocket 转发到本机 8415 端口。修改 Blender 场景或通行规则后重新构建并重启 Go 服务，再刷新页面，确保客户端和服务端使用相同的地图。
+## 部署
 
-## 验证
+**单机** 将 `dist/` 的内容发布到静态站点根路径，确保 `index.html` 和 `campuses/` 同级。EdgeOne 或 Vercel 从 Git 构建时使用 `pnpm build` 和输出目录 `dist`，构建环境需要能获取资源包。首次发布资源前可直接上传本地构建的站点。
 
-缺少本地场景时可运行 `pnpm build:web`，与 CI 一样只编译前端到 `.local/client-check/`。完整验证使用以下命令。
-
-```sh
-pnpm typecheck
-pnpm build
-go test ./...
-go vet ./...
-go build -o .local/server ./server
-```
-
-生产运行时将 Go 可执行文件和 `dist/` 放在同一工作目录。向公网提供服务时，反向代理需要支持 HTTPS 和 `/api/game/` 的 WebSocket 升级。连接方式见[多人通信](multiplayer.md)。
+**联机** 将 `server`（Windows 下为 `server.exe`）与 `dist/` 放在同一工作目录，在该目录执行 `./server serve --http=127.0.0.1:8415`。可用 `--dist` 和 `--dir` 指定站点与数据目录。持久化保存默认的 `.local/pb_data_3d/`，其中含数据库和游客密钥。反向代理需保留地图索引的 `X-DLUT-Multiplayer` 响应头，并支持 HTTPS 和 `/api/game/` 的 WebSocket 升级。

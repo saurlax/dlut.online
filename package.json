@@ -10,7 +10,12 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "build:web": "vite build --mode client --outDir .local/client-check",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:assets": "node scripts/pack.ts",
+    "build:server": "go -C server build -o ../.local/bin/ .",
+    "dev:server": "go -C server run . serve --dist=../dist --dir=../.local/pb_data_3d --http=127.0.0.1:8415",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "pnpm typecheck && go -C server test ./... && go -C server vet ./..."
   },
   "dependencies": {
     "three": "0.187.0"
@@ -18,6 +23,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/three": "0.187.0",
+    "fflate": "0.8.3",
     "gltfpack": "1.3.0",
     "typescript": "^5.9.0",
     "vite": "8.3.6"

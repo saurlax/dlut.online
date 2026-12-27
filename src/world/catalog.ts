@@ -16,8 +16,12 @@ export interface Catalog {
   groves: { x: number; z: number; file: string }[];
 }
 
-export async function read<T>(url: string): Promise<T> {
+export async function request(url: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(response.status + " " + url);
-  return response.json();
+  return response;
+}
+
+export async function read<T>(url: string): Promise<T> {
+  return (await request(url)).json();
 }

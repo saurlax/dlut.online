@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .local/
+/.cache/
+/public/campuses/
 /references/
 *.tsbuildinfo
 .env*

@@ -19,6 +19,7 @@ nav {
   right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
   gap: 20px;
 }
+nav button[hidden] { display: none }
 nav button {
   height: 48px; display: flex; align-items: center; gap: 7px;
   font-size: 16px; font-weight: 700; text-shadow: var(--shadow);

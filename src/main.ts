@@ -2,7 +2,7 @@ import "./style.css";
 import { controls } from "./interface";
 import { connect } from "./network";
 import { firstPerson, type Motion } from "./world/camera";
-import { read, type Catalog } from "./world/catalog";
+import { request, type Catalog } from "./world/catalog";
 import { createView } from "./world/render";
 import { campusStream } from "./world/stream";
 import { visitors } from "./world/visitors";
@@ -11,41 +11,52 @@ import { terrain } from "./world/walking";
 const query = new URLSearchParams(location.search);
 const campus = query.get("campus");
 const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
-const map = await read<Catalog>(`/campuses/${id}/stream/index.json`);
+const index = await request(`/campuses/${id}/stream/index.json`);
+const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
+const map: Catalog = await index.json();
 const { scene, camera, renderer, render } = createView(map);
 const stream = campusStream(scene, map, renderer.shadowMap);
-const people = visitors(scene);
+const people = multiplayer ? visitors(scene) : undefined;
 const view = firstPerson(camera, renderer.domElement, id === "eda" ? Math.PI : 0);
 const ground = terrain(map);
 const position = { x: map.spawn[0], z: map.spawn[1] };
 let seq = 0, revision = 0, pendingJump = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
 let pending: (Motion & { seq: number })[] = [];
-let arrival = query.has("x") && query.has("z");
+let arrival: { x: number; z: number } | undefined;
+if (query.has("x") && query.has("z")) {
+  const x = Number(query.get("x")), z = Number(query.get("z"));
+  history.replaceState(null, "", "?campus=" + id);
+  if (ground.open(x, z)) arrival = { x, z };
+}
+if (!multiplayer && arrival) Object.assign(position, arrival);
+
 const ui = controls(id, map, {
+  multiplayer,
   pause: view.pause,
   position,
   jump(p) {
+    if (!session) { Object.assign(position, p); return; }
     pendingJump = ++seq;
     session.jump(p, seq);
   },
-  chat(text) { session.chat(text); },
+  chat(text) { session?.chat(text); },
 });
 
-const session = connect(id, {
+const session = multiplayer ? connect(id, {
   chat: ui.chat,
   status(label, online) {
     ui.status(label, online);
     if (!online) {
       lastYaw = NaN;
-      people.sync([]);
+      people?.sync([]);
       pending = [];
       pendingJump = 0;
     }
   },
   state([self, ...others]) {
     ui.name(self.name);
-    people.sync(others);
+    people?.sync(others);
     if (pendingJump <= self.ack) pendingJump = 0;
     revision = self.revision;
     position.x = self.x;
@@ -54,16 +65,12 @@ const session = connect(id, {
     pending = pending.filter(input => input.seq > self.ack);
     for (const input of pending) ground.move(position, input);
     if (arrival) {
-      arrival = false;
-      const x = Number(query.get("x")), z = Number(query.get("z"));
-      history.replaceState(null, "", "?campus=" + id);
-      if (ground.open(x, z)) {
-        pendingJump = ++seq;
-        session.jump({ x, z }, seq);
-      }
+      pendingJump = ++seq;
+      session!.jump(arrival, seq);
+      arrival = undefined;
     }
   },
-});
+}) : undefined;
 
 // Resizing clears the WebGL canvas even when the map is covering the scene.
 let redraw = true;
@@ -75,7 +82,9 @@ renderer.setAnimationLoop(now => {
   if (ui.mapOpen && !redraw) return;
   redraw = false;
   elapsed = Math.min(elapsed + dt, 100);
-  if (session.online && !pendingJump && elapsed >= 50 && pending.length < 60) {
+  if (!session) {
+    ground.move(position, view.input(dt));
+  } else if (session.online && !pendingJump && elapsed >= 50 && pending.length < 60) {
     const input = view.input(elapsed);
     if (input.x || input.z || lastYaw !== input.yaw) {
       ground.move(position, input);
@@ -86,9 +95,9 @@ renderer.setAnimationLoop(now => {
     elapsed = 0;
   }
   const predicted = { ...position };
-  if (session.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
+  if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
   camera.position.set(predicted.x, 1.65, predicted.z);
   stream(camera, now);
-  people.update(camera, now, dt / 1000);
+  people?.update(camera, now, dt / 1000);
   render(now, dt / 1000, camera.position);
 });

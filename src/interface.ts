@@ -7,6 +7,7 @@ export type Campus = keyof typeof names;
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export function controls(id: Campus, current: Catalog, actions: {
+  multiplayer: boolean;
   pause: (paused: boolean) => void;
   position: Position;
   jump: (p: Position) => void;
@@ -114,7 +115,7 @@ export function controls(id: Campus, current: Catalog, actions: {
 
   function choose(x: number, z: number) {
     if (!map || atlas.classList.contains("folding")) return;
-    if (!online) { hint.textContent = "连接恢复后可传送"; return; }
+    if (actions.multiplayer && !online) { hint.textContent = "连接恢复后可传送"; return; }
     if (x < 0 || z < 0 || x >= map.width || z >= map.height) { hint.textContent = "请选择校区范围内的地点"; return; }
     const { open } = terrain(map);
     // Find the closest walkable cell around a building or shoreline.
@@ -219,13 +220,17 @@ export function controls(id: Campus, current: Catalog, actions: {
     };
   }
   element("mapButton").onclick = () => show(atlas);
-  element("chatButton").onclick = () => show(conversation);
+  if (actions.multiplayer) {
+    const chat = element("chatButton");
+    chat.hidden = false;
+    chat.onclick = () => show(conversation);
+  }
   addEventListener("keydown", e => {
     if (e.repeat || e.isComposing || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "KeyM") {
       e.preventDefault();
       if (atlas.open) fold(); else show(atlas);
-    } else if (e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {
+    } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       show(conversation);
     }
