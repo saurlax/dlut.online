@@ -62,7 +62,7 @@ function visitor(player: Player) {
   };
 }
 
-export function visitors(scene: T.Scene) {
+export function visitors(scene: T.Scene, elevation: (x: number, z: number) => number) {
   const actors = new Map<string, ReturnType<typeof visitor>>();
   return {
     sync(players: Player[]) {
@@ -88,6 +88,7 @@ export function visitors(scene: T.Scene) {
         const dx = target.x - body.position.x, dz = target.z - body.position.z;
         body.position.x += dx * alpha;
         body.position.z += dz * alpha;
+        body.position.y = elevation(body.position.x, body.position.z);
         const angle = target.yaw - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
         const swing = Math.min(0.55, Math.hypot(dx, dz) * 1.8) * Math.sin(now / 94);

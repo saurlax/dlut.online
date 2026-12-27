@@ -122,9 +122,13 @@ def export(campus, output):
     plants = []
     for obj in groups["Vegetation"].objects:
         for v in obj.data.vertices:
-            x, z = project(obj.matrix_world @ v.co)
-            plants.append(dict(x=x - obj["width"] / 2, depth=z, prototype=obj.name,
-                               width=obj["width"], height=obj["height"]))
+            point = obj.matrix_world @ v.co
+            x, z = project(point)
+            plant = dict(x=x - obj["width"] / 2, depth=z, prototype=obj.name,
+                         width=obj["width"], height=obj["height"])
+            if point.z:
+                plant["elevation"] = round(point.z, 4)
+            plants.append(plant)
     buildings, extra = [], []
     models = output / "models"
     models.mkdir(parents=True)
@@ -139,9 +143,40 @@ def export(campus, output):
         files = export_building(collection, anchor, models)
         buildings.append(dict(x=x, z=z, height=anchor["height"] * matrix.to_scale().z,
                               footprint=rings[0], holes=rings[1:end], **files))
-    data = dict(width=width, height=height, spawn=spawn, landmarks=landmarks,
+    scenery = []
+    if "Scenery" in groups:
+        for collection in groups["Scenery"].children:
+            anchor, = [o for o in collection.objects if "building" in o]
+            x, z = project(anchor.matrix_world.translation)
+            for ring in json.loads(anchor.get("obstacles", "[]")):
+                extra.append(dict(footprint=[project(anchor.matrix_world @ Vector((u, v, 0))) for u, v in ring]))
+            files = export_building(collection, anchor, models)
+            item = dict(x=x, z=z, radius=anchor["radius"], **files)
+            if "surface" in anchor:
+                item["surface"] = anchor["surface"]
+            if "castShadow" in anchor:
+                item["castShadow"] = bool(anchor["castShadow"])
+            scenery.append(item)
+    data = dict(width=width, height=height, spawn=spawn, landmarks=landmarks, scenery=scenery,
                 materials=materials, materialRuns=runs, buildings=buildings, plants=plants,
                 extra=extra, attribution=scene["attribution"])
+    if "Terraces" in groups:
+        data["terraces"] = []
+        for obj in groups["Terraces"].objects:
+            points = [obj.matrix_world @ v.co for v in obj.data.vertices]
+            data["terraces"].append(dict(x=sorted({project(v)[0] for v in points}),
+                                         z=sorted({project(v)[1] for v in points}),
+                                         height=max(v.z for v in points)))
+    if "Lamps" in groups:
+        data["lamps"] = [project(obj.matrix_world.translation) for obj in groups["Lamps"].objects]
+    if "Horizon" in groups:
+        raw = output / "background.glb"
+        bpy.ops.export_scene.gltf(filepath=str(raw), export_format="GLB", collection="Horizon",
+                                  export_yup=True, export_apply=True)
+        subprocess.run(["node", str(PACKER), "-i", str(raw), "-o", str(models / "horizon.glb"),
+                        "-c", "-vp", "16", "-si", "0.55", "-se", "0.0002"], check=True)
+        raw.unlink()
+        data["horizon"] = dict(x=-ox, z=-oz, file="horizon.glb")
     (output / "scene.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf8")
 
 

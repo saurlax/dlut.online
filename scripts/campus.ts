@@ -20,6 +20,8 @@ function buildCampus(directory: string, id: string) {
     building.file = base + "models/" + building.file;
     if (building.detail) building.detail = base + "models/" + building.detail;
   }
+  if (catalog.horizon) catalog.horizon.file = base + "models/" + catalog.horizon.file;
+  for (const item of catalog.scenery ?? []) item.file = base + "models/" + item.file;
   const groups = new Map<string, Plant[]>();
   for (const plant of plants) {
     const x = Math.floor(plant.x / 128) * 128 + 64;

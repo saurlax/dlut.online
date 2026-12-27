@@ -1,6 +1,6 @@
 type Point = [number, number];
 
-export type Plant = { x: number; depth: number; prototype: string; width: number; height: number };
+export type Plant = { x: number; depth: number; prototype: string; width: number; height: number; elevation?: number };
 export type Building = {
   x: number; z: number; file: string; detail?: string; height: number; footprint: Point[]; holes?: Point[][];
 };
@@ -13,6 +13,10 @@ export interface Catalog {
   materials: string[];
   materialRuns: number[];
   buildings: Building[];
+  terraces?: { x: number[]; z: number[]; height: number }[];
+  lamps?: Point[];
+  horizon?: { x: number; z: number; file: string };
+  scenery?: { x: number; z: number; radius: number; file: string; surface?: string; castShadow?: boolean }[];
   groves: { x: number; z: number; file: string }[];
 }
 

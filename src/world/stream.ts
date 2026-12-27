@@ -2,7 +2,8 @@ import * as T from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
-import { trees } from "./trees";
+import type { Streetlights } from "./lighting";
+import { Grove, trees } from "./trees";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
@@ -17,25 +18,62 @@ function massing(building: Building, material: T.Material) {
   return mesh;
 }
 
-async function detailed(building: Building, file: string) {
+async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string; castShadow?: boolean }, file: string, lights: Streetlights, horizon = false) {
   const { scene } = await loader.loadAsync(file);
   scene.position.set(building.x, 0, building.z);
   scene.traverse(node => {
     if (!(node instanceof T.Mesh)) return;
-    node.castShadow = node.receiveShadow = true;
+    if (horizon) {
+      // Distant relief spans kilometers. Keep local haze from washing out the ridgeline.
+      node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", `
+          float haze = 1.0 - exp(-0.00028 * length(vViewPosition));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
+        `);
+      };
+      return;
+    }
+    node.castShadow = !building.surface && building.castShadow !== false;
+
+    node.receiveShadow = true;
     if (/glazing|glass/i.test(node.material.name)) {
       node.material.metalness = 0.74;
-      node.material.roughness = 0.28;
-      node.material.envMapIntensity = 2.8;
+      node.material.roughness = 0.34;
+      node.material.envMapIntensity = 2.1;
+      node.material.color.lerp(new T.Color(0x7194a5), 0.34);
     }
     if (node.material.map) node.material.map.anisotropy = 8;
+    if (node.material.name.startsWith("Pixel exterior")) {
+      // Older facades bake walls and windows into one atlas. Isolate cool dark panes.
+      node.material.envMapIntensity = 1.6;
+      node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => {
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <map_fragment>", `
+            #include <map_fragment>
+            vec3 paint = diffuseColor.rgb;
+            float pane = smoothstep(0.006, 0.038, paint.b - paint.r)
+                       * (1.0 - smoothstep(0.16, 0.32, paint.g));
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.45, 0.72, 0.88), pane);
+          `)
+          .replace("#include <roughnessmap_fragment>", `
+            #include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, 0.27, pane);
+          `)
+          .replace("#include <metalnessmap_fragment>", `
+            #include <metalnessmap_fragment>
+            metalnessFactor = mix(metalnessFactor, 0.56, pane);
+          `);
+      };
+    }
+    lights?.(node.material);
   });
   return scene;
 }
 
-// Each streamed group owns its geometries and materials. Far shells stay resident.
+// Far shells stay resident. Loaded GLTF scenes own their textures and meshes.
 function release(group: T.Group) {
   group.removeFromParent();
+  if (group instanceof Grove) return group.dispose();
   const materials = new Set<T.MeshStandardMaterial>();
   group.traverse(node => {
     if (!(node instanceof T.Mesh)) return;
@@ -76,17 +114,32 @@ function unload(tier?: Tier) {
   tier.failed = false;
 }
 
-export function campusStream(scene: T.Scene, map: Catalog, shadows: T.WebGLShadowMap) {
+export function campusStream(scene: T.Scene, map: Catalog, shadows: T.WebGLShadowMap, lights: Streetlights) {
   const stone = new T.MeshStandardMaterial({ color: 0xb3afa5 });
   const regions: Region[] = map.buildings.map(building => {
     const shell = massing(building, stone);
     scene.add(shell);
     shell.geometry.computeBoundingSphere();
     shell.geometry.computeBoundingBox();
-    const tier = (file?: string) => file ? { load: () => detailed(building, file) } : undefined;
+    const tier = (file?: string) => file ? { load: () => detailed(building, file, undefined) } : undefined;
     return { shell, bounds: shell.geometry.boundingSphere!, base: tier(building.file),
       near: tier(building.detail), priority: 0 };
   });
+  const horizon = map.horizon;
+  if (horizon) {
+    regions.push({
+      bounds: new T.Sphere(new T.Vector3(horizon.x, 0, horizon.z), Math.hypot(map.width, map.height)),
+      base: { load: () => detailed(horizon, horizon.file, undefined, true) },
+      priority: 0,
+    });
+  }
+  for (const item of map.scenery ?? []) {
+    regions.push({
+      bounds: new T.Sphere(new T.Vector3(item.x, 0, item.z), item.radius),
+      base: { load: () => detailed(item, item.file, lights) },
+      priority: 0,
+    });
+  }
   for (const { x, z, file } of map.groves) {
     regions.push({
       bounds: new T.Sphere(new T.Vector3(x, 5, z), 100),

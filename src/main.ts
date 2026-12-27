@@ -29,11 +29,11 @@ const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
 const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
-const { scene, camera, renderer, render, resize } = createView(map);
-const stream = campusStream(scene, map, renderer.shadowMap);
-const people = multiplayer ? visitors(scene) : undefined;
-const view = firstPerson(camera, renderer.domElement, id === "eda" ? Math.PI : 0);
+const { scene, camera, renderer, render, resize, lights } = createView(map, query.get("time") === "night");
+const stream = campusStream(scene, map, renderer.shadowMap, lights);
 const ground = terrain(map);
+const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
+const view = firstPerson(camera, renderer.domElement, id === "eda" ? Math.PI : 0);
 const position = { x: map.spawn[0], z: map.spawn[1] };
 let seq = 0, revision = 0, pendingJump = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
@@ -41,7 +41,9 @@ let pending: (Motion & { seq: number })[] = [];
 let arrival: { x: number; z: number } | undefined;
 if (query.has("x") && query.has("z")) {
   const x = Number(query.get("x")), z = Number(query.get("z"));
-  history.replaceState(null, "", "?campus=" + id);
+  query.delete("x");
+  query.delete("z");
+  history.replaceState(null, "", "?" + query);
   if (ground.open(x, z)) arrival = { x, z };
 }
 if (!multiplayer && arrival) Object.assign(position, arrival);
@@ -118,7 +120,7 @@ renderer.setAnimationLoop(now => {
   }
   const predicted = { ...position };
   if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
-  camera.position.set(predicted.x, 1.65, predicted.z);
+  camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now);
   people?.update(camera, now, dt / 1000, viewHeight);
   render(now, dt / 1000, camera.position);
