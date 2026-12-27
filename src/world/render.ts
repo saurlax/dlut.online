@@ -57,9 +57,9 @@ export function createView(map: Catalog) {
 
   const composer = new EffectComposer(renderer);
   // Reconstruct normals from the main depth buffer to avoid a second geometry pass.
-  const depth = new T.DepthTexture(innerWidth, innerHeight);
+  const depth = new T.DepthTexture(1, 1);
   composer.readBuffer.depthTexture = depth;
-  const ao = new GTAOPass(scene, camera, innerWidth, innerHeight, { depthTexture: depth });
+  const ao = new GTAOPass(scene, camera, 1, 1, { depthTexture: depth });
   ao.updateGtaoMaterial({ radius: 3, thickness: 2, samples: 8 });
   ao.blendIntensity = 0.8;
   const vignette = new ShaderPass(VignetteShader);
@@ -71,19 +71,16 @@ export function createView(map: Catalog) {
   composer.addPass(vignette);
   composer.addPass(new OutputPass());
   composer.addPass(new FXAAPass());
-  function resize() {
-    camera.aspect = innerWidth / innerHeight;
+  function resize(width: number, height: number) {
+    camera.aspect = width / height;
     camera.fov = camera.aspect < 1 ? 82 : 70;
     camera.updateProjectionMatrix();
-    const ratio = Math.min(devicePixelRatio, 1.5, 2048 / Math.max(innerWidth, innerHeight));
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(innerWidth, innerHeight);
+    const ratio = Math.min(devicePixelRatio, 1.5, 2048 / Math.max(width, height));
+    renderer.setDrawingBufferSize(width, height, ratio);
     composer.setPixelRatio(ratio);
-    composer.setSize(innerWidth, innerHeight);
-    ao.setSize(Math.ceil(innerWidth * ratio / 2), Math.ceil(innerHeight * ratio / 2));
+    composer.setSize(width, height);
+    ao.setSize(Math.ceil(width * ratio / 2), Math.ceil(height * ratio / 2));
   }
-  resize();
-  addEventListener("resize", resize);
 
   function render(now: number, dt: number, target: T.Vector3) {
     sky.position.copy(camera.position);
@@ -96,5 +93,5 @@ export function createView(map: Catalog) {
     atmosphere.time.value = now / 1000;
     composer.render(dt);
   }
-  return { scene, camera, renderer, render };
+  return { scene, camera, renderer, render, resize };
 }

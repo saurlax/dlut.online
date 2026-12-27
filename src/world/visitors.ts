@@ -81,9 +81,9 @@ export function visitors(scene: T.Scene) {
         actor.target = p;
       }
     },
-    update(camera: T.Camera, now: number, dt: number) {
+    update(camera: T.Camera, now: number, dt: number, viewHeight: number) {
       const alpha = 1 - Math.exp(-14 * dt);
-      const labelWidth = 2 * 116 / (innerHeight * camera.projectionMatrix.elements[5]);
+      const labelWidth = 2 * 116 / (viewHeight * camera.projectionMatrix.elements[5]);
       for (const { body, tag, limbs, target } of actors.values()) {
         const dx = target.x - body.position.x, dz = target.z - body.position.z;
         body.position.x += dx * alpha;

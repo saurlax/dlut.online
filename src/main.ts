@@ -8,13 +8,28 @@ import { campusStream } from "./world/stream";
 import { visitors } from "./world/visitors";
 import { terrain } from "./world/walking";
 
+// A mobile keyboard can shrink the visible area without changing the layout viewport.
+const viewport = window.visualViewport;
+if (viewport) {
+  const sync = () => {
+    const style = document.documentElement.style;
+    if (viewport.scale !== 1) return;
+    style.setProperty("--visible-height", viewport.height + "px");
+    style.setProperty("--view-top", viewport.offsetTop + "px");
+  };
+  viewport.addEventListener("resize", sync);
+  viewport.addEventListener("scroll", sync);
+  document.addEventListener("fullscreenchange", sync);
+  sync();
+}
+
 const query = new URLSearchParams(location.search);
 const campus = query.get("campus");
 const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
 const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
-const { scene, camera, renderer, render } = createView(map);
+const { scene, camera, renderer, render, resize } = createView(map);
 const stream = campusStream(scene, map, renderer.shadowMap);
 const people = multiplayer ? visitors(scene) : undefined;
 const view = firstPerson(camera, renderer.domElement, id === "eda" ? Math.PI : 0);
@@ -73,14 +88,21 @@ const session = multiplayer ? connect(id, {
 }) : undefined;
 
 // Resizing clears the WebGL canvas even when the map is covering the scene.
-let redraw = true;
-addEventListener("resize", () => { redraw = true; });
+let needsResize = true;
+let viewHeight = 0;
+new ResizeObserver(() => { needsResize = true; }).observe(document.body);
 renderer.setAnimationLoop(now => {
   const dt = Math.min(Math.max(now - previous, 0), 100);
   previous = now;
   // Keep the last campus frame behind the paper while network updates continue.
-  if (ui.mapOpen && !redraw) return;
-  redraw = false;
+  if (ui.mapOpen && !needsResize) return;
+  if (needsResize) {
+    const { clientWidth, clientHeight } = document.body;
+    if (!clientWidth || !clientHeight) return;
+    viewHeight = clientHeight;
+    resize(clientWidth, clientHeight);
+    needsResize = false;
+  }
   elapsed = Math.min(elapsed + dt, 100);
   if (!session) {
     ground.move(position, view.input(dt));
@@ -98,6 +120,6 @@ renderer.setAnimationLoop(now => {
   if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
   camera.position.set(predicted.x, 1.65, predicted.z);
   stream(camera, now);
-  people?.update(camera, now, dt / 1000);
+  people?.update(camera, now, dt / 1000, viewHeight);
   render(now, dt / 1000, camera.position);
 });

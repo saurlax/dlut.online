@@ -1,6 +1,6 @@
 :root { --paper: #f8f1db; --blue: #163e54; --red: #b73a26 }
 #atlas {
-  inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  inset: var(--view-top) 0 auto; margin: 0; width: 100%; height: var(--view-height); max-width: none; max-height: none;
   padding: 0; overflow: clip; background: transparent; box-shadow: none;
   perspective: max(1150px, 145vw); color: var(--blue);
 }
@@ -8,7 +8,7 @@
 #atlas::backdrop { background: #1f262930; backdrop-filter: blur(3px) }
 body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
 #paper {
-  width: min(92vw, 119dvh, 1050px); aspect-ratio: 1.4; pointer-events: none;
+  width: min(92vw, var(--view-height) * 1.19, 1050px); aspect-ratio: 1.4; pointer-events: none;
   display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
   transform-style: preserve-3d; transform: translateY(2%) rotateX(6deg) rotateZ(-2deg);
   user-select: none;
@@ -83,7 +83,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
 @media (max-width: 650px) and (orientation: portrait) {
   #atlas[open] { display: flex; align-items: center; justify-content: center }
   #paper {
-    flex: none; width: min(210vw, 116dvh); transform: rotateX(4deg) rotateZ(-1deg);
+    flex: none; width: min(210vw, var(--view-height) * 1.16); transform: rotateX(4deg) rotateZ(-1deg);
     translate: var(--x) var(--y); touch-action: none;
   }
   #atlas.raised #paper:not(.dragging) { transition: translate .34s ease }
@@ -114,11 +114,14 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   #paper.directory #mapTitle { display: none }
 }
 @media (max-height: 580px) and (orientation: landscape) {
-  #paper { width: min(88vw,119dvh) }
+  #paper { width: min(88vw, var(--view-height) * 1.24) }
   .masthead { padding-top: 3% }
   .masthead small, .masthead svg { display: none }
-  .masthead h2 { margin: 0 0 4% }
+  .masthead h2 { margin: 0 0 3%; font-size: clamp(15px, 4.5dvh, 20px) }
   #tabs { margin: 1% 4% }
+  #tabs button, #spawn { min-height: 30px }
+  #spawn { margin-block: 1% }
+  #pins { scrollbar-width: none }
   #pins button { min-height: 27px }
 }
 

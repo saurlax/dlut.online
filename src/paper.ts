@@ -28,7 +28,6 @@ export function foldedMap(atlas: HTMLDialogElement) {
   }
   function center() { place(-paper.offsetWidth / 6, 0); }
   directory.onclick = () => x > 0 ? center() : place(paper.offsetWidth / 2, 0);
-  addEventListener("resize", () => { if (atlas.open) center(); });
 
   paper.onpointerdown = e => {
     if (!portrait.matches || !e.isPrimary || e.button !== 0) return;

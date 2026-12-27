@@ -2,12 +2,19 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="与其他游客一起，在大连理工大学的三维校园里漫步。" />
     <title>DLUT Online</title>
   </head>
   <body>
     <nav aria-label="校园">
+      <button id="fullscreenButton" hidden aria-keyshortcuts="F">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path class="expand" d="M6 14V6h8m8 0h8v8m0 8v8h-8m-8 0H6v-8"/>
+          <path class="shrink" d="M5 13h8V5m10 0v8h8m0 10h-8v8m-10 0v-8H5"/>
+        </svg>
+        <span>全屏</span><kbd aria-hidden="true">F</kbd>
+      </button>
       <button id="mapButton" aria-label="校园地图" aria-keyshortcuts="M">
         <svg viewBox="0 0 36 36" aria-hidden="true">
           <path d="M3 8 13 4l10 4 10-4-1 24-9 4-10-4-10 4ZM13 4l-.4 12m0 6 .4 6m10 4 .3-10m0-9L23 8"/>

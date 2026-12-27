@@ -180,7 +180,11 @@ export function controls(id: Campus, current: Catalog, actions: {
     };
     tabs.append(tab);
   }
-  addEventListener("resize", draw);
+  new ResizeObserver(() => {
+    if (!atlas.open) return;
+    paper.center();
+    draw();
+  }).observe(atlas);
   function show(dialog: HTMLDialogElement) {
     actions.pause(true);
     dialog.showModal();
@@ -219,6 +223,24 @@ export function controls(id: Campus, current: Catalog, actions: {
       }
     };
   }
+  const fullscreen = element<HTMLButtonElement>("fullscreenButton");
+  if (document.fullscreenEnabled) {
+    fullscreen.hidden = false;
+    function syncFullscreen() {
+      fullscreen.querySelector("span")!.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
+    }
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    syncFullscreen();
+    fullscreen.onclick = async () => {
+      fullscreen.blur();
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      } catch (error) {
+        console.warn("Fullscreen request failed", error);
+      }
+    };
+  }
   element("mapButton").onclick = () => show(atlas);
   if (actions.multiplayer) {
     const chat = element("chatButton");
@@ -227,7 +249,10 @@ export function controls(id: Campus, current: Catalog, actions: {
   }
   addEventListener("keydown", e => {
     if (e.repeat || e.isComposing || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.code === "KeyM") {
+    if (e.code === "KeyF" && !atlas.open && !fullscreen.hidden) {
+      e.preventDefault();
+      fullscreen.click();
+    } else if (e.code === "KeyM") {
       e.preventDefault();
       if (atlas.open) fold(); else show(atlas);
     } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {

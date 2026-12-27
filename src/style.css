@@ -4,27 +4,41 @@
   color: #182e36;
   --shadow: 0 1px 2px #101819, 0 0 5px #101819db, 0 1px 9px #101819ad;
   --author: #b9f4e2;
+  --view-height: min(100dvh, var(--visible-height, 100dvh));
+  --view-top: 0px;
   --edge: max(18px, env(safe-area-inset-left));
+  --right: max(18px, env(safe-area-inset-right));
+  --bottom: calc(18px + env(safe-area-inset-bottom));
 }
-body { margin: 0; overflow: hidden; background: #adc6cf }
+html { height: 100%; overflow: hidden; overscroll-behavior: none }
+body {
+  position: fixed; inset: var(--view-top) 0 auto; height: var(--view-height);
+  margin: 0; overflow: hidden; background: #adc6cf;
+}
+body > canvas { width: 100%; height: 100% }
 canvas { display: block; touch-action: none }
 button, input { font: inherit; color: inherit; border: 0; border-radius: 3px }
 button { cursor: pointer; background: transparent; min-height: 40px; padding: 0 13px; font-weight: 600 }
 button:hover { background: #102e3912 }
 button:focus-visible, input:focus-visible { outline: 3px solid #36bab8; outline-offset: 2px }
 button:disabled { opacity: .55; cursor: default }
-nav, #recent, #stick { position: fixed; z-index: 1; user-select: none }
+nav, #recent, #stick { position: absolute; z-index: 1; user-select: none }
 nav, form, #tabs { display: flex; align-items: center; gap: 9px }
 nav {
-  right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
-  gap: 20px;
+  inset: 0 var(--right) var(--bottom) auto;
+  align-items: flex-end; gap: 20px; pointer-events: none;
 }
 nav button[hidden] { display: none }
 nav button {
   height: 48px; display: flex; align-items: center; gap: 7px;
   font-size: 16px; font-weight: 700; text-shadow: var(--shadow);
-  padding: 0; color: white; touch-action: manipulation;
+  padding: 0; color: white; touch-action: manipulation; pointer-events: auto;
 }
+#fullscreenButton {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 0;
+  width: max-content;
+}
+:root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none }
 nav kbd {
   display: grid; place-items: center; box-sizing: border-box; min-width: 24px; height: 22px;
   border: 1.5px solid currentColor; border-radius: 5px; font: 700 13px/1 system-ui;
@@ -33,11 +47,12 @@ nav kbd {
 #chatButton kbd { font-size: 17px; padding: 0 4px }
 svg { fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round }
 nav svg {
-  width: 30px; stroke-width: 2.65; transform: rotate(-6deg);
+  width: 30px; stroke-width: 2.65;
   filter: drop-shadow(0 1px 1px #111b) drop-shadow(0 2px 4px #1116);
   transition: transform .14s ease;
 }
-#chatButton svg { transform: rotate(5deg) }
+#mapButton svg { rotate: -6deg }
+#chatButton svg { rotate: 5deg }
 nav button:hover { background: transparent }
 @media (hover: hover) {
   nav button:hover svg, #chatButton:hover svg { transform: scale(1.13) }
@@ -51,12 +66,13 @@ h2 { margin: 0 }
   color: white; font: 600 16px/1.5 system-ui, "Microsoft YaHei", sans-serif;
   text-shadow: var(--shadow);
 }
-#recent { left: var(--edge); bottom: 26px; width: min(440px, 100vw - 284px); pointer-events: none }
+#recent { left: var(--edge); bottom: calc(var(--bottom) + 8px); width: min(440px, 100vw - 284px); pointer-events: none }
 #conversation {
-  width: min(480px, 100vw - 2 * var(--edge)); max-width: none;
-  margin: auto auto max(18px, env(safe-area-inset-bottom)) var(--edge);
+  width: min(480px, 100% - var(--edge) - var(--right)); max-width: none;
+  inset: auto auto calc(100% - var(--view-top) - var(--view-height) + var(--bottom)) var(--edge);
+  margin: 0; max-height: var(--view-height);
 }
-#messages { max-height: min(44dvh, 320px); overflow-y: auto; scrollbar-width: thin }
+#messages { max-height: min(var(--view-height) * .44, 320px); overflow-y: auto; scrollbar-width: thin }
 #messages:empty { display: none }
 #recent p, #messages p { margin: 0; padding: 3px 5px; overflow-wrap: anywhere }
 #recent p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
@@ -80,22 +96,22 @@ form button:hover { background: transparent; color: var(--author) }
 form svg { width: 23px; stroke-width: 2.3 }
 form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
 #stick {
-  display: none; bottom: max(24px, env(safe-area-inset-bottom)); left: max(24px, env(safe-area-inset-left));
+  display: none; bottom: calc(var(--bottom) + 6px); left: calc(24px + env(safe-area-inset-left));
   width: 106px; height: 106px; border-radius: 50%; border: 2px solid white;
-  opacity: .45; filter: drop-shadow(0 1px 2px #0008); touch-action: none;
+  opacity: .65; filter: drop-shadow(0 1px 2px #0008); touch-action: none;
 }
 #stick:active { opacity: .94 }
 #stick span { width: 38px; height: 38px; background: white; border-radius: 50% }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   nav kbd { display: none }
   nav { gap: 15px }
   nav button { font-size: 15px; gap: 5px }
   #stick { display: grid; place-items: center }
-  #recent { bottom: 146px; width: 87vw }
+  #recent { bottom: calc(var(--bottom) + 128px); width: 87vw }
 }
 @media (max-width: 550px) {
   :root { --edge: max(10px, env(safe-area-inset-left)) }
   #recent, #conversation { font-size: 14px }
   input { font-size: 16px }
-  #recent { bottom: 150px; width: 90vw }
+  #recent { bottom: calc(var(--bottom) + 132px); width: 90vw }
 }
