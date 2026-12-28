@@ -27,7 +27,7 @@ async function download(version: string, sha256: string) {
   if (cached) {
     data = readFileSync(cache);
   } else {
-    const url = "https://github.com/saurlax/dlut-online/releases/download/" + version + "/campuses.zip";
+    const url = "https://github.com/saurlax/dlut.online/releases/download/" + version + "/campuses.zip";
     const response = await fetch(url);
     if (!response.ok) throw new Error(response.status + " " + url);
     data = new Uint8Array(await response.arrayBuffer());
