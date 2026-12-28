@@ -7,6 +7,14 @@ function ramp(value: number, [start, low, high, end]: number[]) {
   return Math.max(0, Math.min(1, (value - start) / (low - start), (end - value) / (end - high)));
 }
 
+export function elevationAt(map: Catalog, x: number, z: number) {
+  let height = 0;
+  for (const terrace of map.terraces ?? []) {
+    height = Math.max(height, terrace.height * ramp(x, terrace.x) * ramp(z, terrace.z));
+  }
+  return height;
+}
+
 export function terrain(map: Catalog) {
   const cells = new Uint8Array(map.width * map.height);
   for (let i = 0; i < map.blocked.length; i += 2) cells.fill(1, map.blocked[i], map.blocked[i + 1]);
@@ -22,11 +30,7 @@ export function terrain(map: Catalog) {
     if (open(p.x, z)) p.z = z;
   }
   function elevation(x: number, z: number) {
-    let height = 0;
-    for (const terrace of map.terraces ?? []) {
-      height = Math.max(height, terrace.height * ramp(x, terrace.x) * ramp(z, terrace.z));
-    }
-    return height;
+    return elevationAt(map, x, z);
   }
   return { open, move, elevation };
 }

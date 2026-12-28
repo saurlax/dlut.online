@@ -8,6 +8,8 @@ import { campusStream } from "./world/stream";
 import { visitors } from "./world/visitors";
 import { terrain } from "./world/walking";
 
+if (!/Windows NT/.test(navigator.userAgent)) document.documentElement.classList.add("touch-controls");
+
 // A mobile keyboard can shrink the visible area without changing the layout viewport.
 const viewport = window.visualViewport;
 if (viewport) {

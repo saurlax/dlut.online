@@ -1,8 +1,11 @@
 import * as T from "three";
+import type { Catalog } from "./catalog";
+import { elevationAt } from "./walking";
 import { windTime } from "./foliage";
 
 // Reuse one moving plot instead of storing individual blades across the whole campus.
-export function meadow(scene: T.Scene, width: number, height: number, lawn: Uint8Array) {
+export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array) {
+  const { width, height } = map;
   const radius = 10;
   const samples = 16;
   const vertices: number[] = [], colors: number[] = [];
@@ -47,7 +50,8 @@ export function meadow(scene: T.Scene, width: number, height: number, lawn: Uint
         random(cell);
         for (let j = 0; j < samples; j++) {
           const h = 0.06 + random() * 0.085;
-          tuft.position.set(x + random(), -0.008, z + random());
+          const px = x + random(), pz = z + random();
+          tuft.position.set(px, elevationAt(map, px, pz) - 0.008, pz);
           tuft.rotation.y = random() * Math.PI;
           tuft.scale.set(0.21, h, 0.21);
           tuft.updateMatrix();

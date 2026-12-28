@@ -3,6 +3,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
 import type { Streetlights } from "./lighting";
+import { terraceGrass } from "./ground";
 import { Grove, trees } from "./trees";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -36,6 +37,7 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
     node.castShadow = !building.surface && building.castShadow !== false;
 
     node.receiveShadow = true;
+    if (node.material.name === "Terrace grass") terraceGrass(node.material);
     if (/glazing|glass/i.test(node.material.name)) {
       node.material.metalness = 0.74;
       node.material.roughness = 0.34;
