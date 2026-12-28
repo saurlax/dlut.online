@@ -69,7 +69,7 @@ const ui = controls(id, map, {
     return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
   },
   jump(p, spawn) {
-    if (spawn && id !== "panjin") view.faceNorth();
+    if (spawn) view.faceNorth();
     if (!session) { Object.assign(position, p); return; }
     pendingJump = ++seq;
     session.jump(p, seq);

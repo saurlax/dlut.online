@@ -1,6 +1,7 @@
 """Export each self-contained campus from Blender into the build staging directory."""
 import hashlib
 import json
+import runpy
 import struct
 import subprocess
 import sys
@@ -156,12 +157,17 @@ def export(campus, output):
     buildings, extra = [], []
     models = output / "models"
     models.mkdir(parents=True)
+    if campus == "panjin":
+        enhance = runpy.run_path(str(ROOT / "scripts/panjin.py"))["enhance"]
     for collection in groups["Buildings"].children:
         anchor, = [o for o in collection.objects if "building" in o]
         matrix = anchor.matrix_world.copy()
         x, z = project(matrix.translation)
+        local = json.loads(anchor["rings"])
+        if campus == "panjin":
+            enhance(collection, anchor, local)
         rings = [[project(matrix @ Vector((u, v, 0))) for u, v in ring]
-                 for ring in json.loads(anchor["rings"])]
+                 for ring in local]
         end = 1 + anchor["holes"]
         extra.extend(dict(footprint=r) for r in rings[end:])
         files = export_building(collection, anchor, models)
