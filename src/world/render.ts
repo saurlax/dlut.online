@@ -159,8 +159,9 @@ export async function createView(map: Catalog) {
     camera.updateProjectionMatrix();
     renderer.setDrawingBufferSize(width, height, pixelRatio(preset, width, height));
     if (preset === current) return;
-    if (!current || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
+    if (!current || current.volume !== preset.volume || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
       active?.dispose();
+      clouds.quality(preset.volume);
       active = effects(preset);
     }
     current = preset;
@@ -182,7 +183,7 @@ export async function createView(map: Catalog) {
     const { wind, gust } = weather;
     const speed = Math.hypot(wind.x, wind.z);
     breeze.value.set(wind.x, wind.z).multiplyScalar(1 + pulse * gust / Math.max(speed, 1)).clampLength(0, 24);
-    clouds.move(weather, dt);
+    clouds.move(weather, dt, renderer);
     const quality = current!.scale < 1 ? 0.45 : current!.scale === 1 ? 0.75 : 1;
     rain.move(camera, dt, weather.rain, quality);
     snow.move(camera, dt, weather.snow, quality);

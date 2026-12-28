@@ -1,3 +1,4 @@
+import { volumes } from "./volume";
 import * as T from "three/webgpu";
 import { cameraPosition, getViewPosition, uv, mix, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import type { SkyMesh } from "three/addons/objects/SkyMesh.js";
@@ -54,10 +55,18 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
   const layers = [0, 1, 2].map(() => ({ cover: uniform(0), offset: uniform(new T.Vector2()) }));
   const inverseProjection = uniform(camera.projectionMatrixInverse);
   const viewToWorld = uniform(camera.matrixWorld);
+  let volume: ReturnType<typeof volumes> | undefined;
+  let high = false, dirty = true;
+  let volumeSky: T.Node<"vec4"> | undefined;
   // Integrate the denser ground layer separately after reflections. A shared depth
   // reconstruction keeps the extra noise lookup out of every transparent fragment.
   function groundFog(color: T.Node<"vec3">, depth: T.Node<"float">) {
     const view = getViewPosition(uv(), depth, inverseProjection);
+    if (high && volume) {
+      const segment = viewToWorld.mul(vec4(view, 0)).xyz;
+      const veiled = volume.fog(color, viewToWorld.mul(vec4(0, 0, 0, 1)).xyz, segment, density, mist);
+      return depth.lessThan(1).select(veiled, color);
+    }
     const midpoint = viewToWorld.mul(vec4(view.mul(0.5), 1)).xyz;
     const bank = texture(noise, midpoint.xz.div(130).add(layers[0].offset.mul(6))).g;
     const low = smoothstep(1, 32, midpoint.y).oneMinus();
@@ -87,6 +96,7 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
     .add(vec3(0.77, 0.87, 1).mul(lunar.add(halo).add(starlight)));
   const scattering = (sky.material.colorNode as T.Node<"vec4">).rgb;
   let skyColor = mix(night, scattering, day);
+  let upper = skyColor;
   const projection = ray.xz.div(altitude.add(0.075));
   const forward = ray.dot(sky.sunPosition).max(0).pow(12);
   for (const i of [2, 1, 0]) {
@@ -94,8 +104,8 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
     const p = projection.mul(i === 2 ? vec2(0.29, 0.72) : vec2(0.24 + i * 0.13)).add(layer.offset);
     const field = texture(noise, p);
     const height = [field.r, field.g, field.b][i].mul(0.78).add(texture(noise, p.mul(3.6)).b.mul(0.22));
-    const thickness = height.add(layer.cover.mul(1.18)).sub(0.93);
-    const alpha = smoothstep(0, 0.33, thickness).mul(i === 2 ? 0.56 : 0.96)
+    const thickness = height.add(layer.cover.mul(i === 2 ? 1.12 : 0.91)).sub(0.93);
+    const alpha = smoothstep(0, 0.33, thickness).mul(i === 2 ? 0.5 : 0.84)
       .mul(horizon).mul(smoothstep(0, 0.05, layer.cover));
     // Approximate self-shadow from a second sample toward the light.
     const ahead = texture(noise, p.add(sky.sunPosition.xz.mul(0.024)));
@@ -103,13 +113,29 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
     const silver = forward.mul(alpha.oneMinus()).mul(day).mul(3);
     const shade = relief.mul(1.5).add(1.08).sub(thickness.mul(0.52)).sub(convection.mul(0.16)).clamp(0.26, 1.6);
     skyColor = mix(skyColor, cloudTint.mul(shade).add(silver), alpha);
+    if (i === 2) upper = skyColor;
   }
   const wash = density.mul(145).clamp(0, 0.96).mul(altitude.mul(0.68).oneMinus());
-  sky.material.colorNode = vec4(mix(skyColor, mist, wash), 1);
+  const flat = vec4(mix(skyColor, mist, wash), 1);
+  sky.material.colorNode = flat;
   sky.cloudCoverage.value = 0;
   return {
     groundFog,
+    quality(enabled: boolean) {
+      if (enabled === high) return;
+      high = enabled;
+      dirty = true;
+      if (high) {
+        volume ??= volumes(layers, sky.sunPosition, day, cloudTint, convection);
+        volumeSky ??= vec4(mix(volume.sky(upper, ray), mist, wash), 1);
+        sky.material.colorNode = volumeSky;
+      } else {
+        sky.material.colorNode = flat;
+      }
+      sky.material.needsUpdate = true;
+    },
     set(state: SkyState) {
+      dirty = true;
       day.value = state.twilight;
       convection.value = state.convection;
       moon.value.copy(state.moon);
@@ -118,7 +144,7 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
         state.twilight).multiplyScalar(1 - state.clouds * 0.44);
       layers.forEach((layer, i) => { layer.cover.value = state.layers[i]; });
     },
-    move(state: SkyState, dt: number) {
+    move(state: SkyState, dt: number, renderer: T.WebGPURenderer) {
       irradiance.value.copy(light.color).multiplyScalar(light.intensity);
       layers.forEach(({ offset }, i) => {
         const wind = state.currents[i];
@@ -126,6 +152,11 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
         offset.value.x -= wind.x * step;
         offset.value.y -= wind.z * step;
       });
+      if (high && volume) {
+        const drifting = state.currents.some(({ x, z }, i) => i < 2 && state.layers[i] > 0 && (x !== 0 || z !== 0));
+        if (dirty || drifting) volume.update(renderer, dt, dirty);
+      }
+      dirty = false;
     },
   };
 }

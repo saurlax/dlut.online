@@ -1,7 +1,7 @@
 const presets = [
-  { label: "低", scale: 0.75, limit: 1280, shadow: 80, grass: false, bloom: false, ao: false, ssr: false },
-  { label: "中", scale: 1, limit: 1600, shadow: 130, grass: true, bloom: true, ao: false, ssr: false },
-  { label: "高", scale: 1.5, limit: 2048, shadow: 190, grass: true, bloom: true, ao: true, ssr: true },
+  { label: "低", volume: false, scale: 0.75, limit: 1280, shadow: 80, grass: false, bloom: false, ao: false, ssr: false },
+  { label: "中", volume: false, scale: 1, limit: 1600, shadow: 130, grass: true, bloom: true, ao: false, ssr: false },
+  { label: "高", volume: true, scale: 1.5, limit: 2048, shadow: 190, grass: true, bloom: true, ao: true, ssr: true },
 ];
 export type Preset = typeof presets[number];
 
