@@ -54,7 +54,16 @@
         <section class="leaf east">
           <button class="close" aria-label="收起地图">×</button>
           <canvas aria-label="地图东半幅"></canvas>
-          <span class="north">▲ N</span>
+          <div class="mapFooter">
+            <button id="shareView">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/>
+                <path d="M8 10.5 15 6.6M8 13.5l7 3.9"/>
+              </svg>
+              分享视角
+            </button>
+            <span class="north">▲ N</span>
+          </div>
         </section>
       </div>
     </dialog>

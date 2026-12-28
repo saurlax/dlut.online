@@ -9,7 +9,7 @@ const element = <T extends HTMLElement = HTMLElement>(id: string) => document.ge
 export function controls(id: Campus, current: Catalog, actions: {
   multiplayer: boolean;
   pause: (paused: boolean) => void;
-  position: Position;
+  viewpoint: () => Position & { yaw: number; pitch: number };
   jump: (p: Position) => void;
   chat: (text: string) => void;
 }) {
@@ -23,6 +23,7 @@ export function controls(id: Campus, current: Catalog, actions: {
   const canvas = document.createElement("canvas");
   const pins = element("pins");
   const hint = element("hint");
+  const share = element<HTMLButtonElement>("shareView");
   const tabs = element("tabs");
   const paper = foldedMap(atlas);
   const identity = element("identity");
@@ -96,7 +97,24 @@ export function controls(id: Campus, current: Catalog, actions: {
       if (number) ctx.fillText(String(number), px, py);
     }
     landmarks.forEach(([, x, z], i) => marker(x, z, i + 1));
-    if (selected === id) marker(actions.position.x, actions.position.z);
+    if (selected === id) {
+      const { x, z, yaw } = actions.viewpoint();
+      ctx.save();
+      ctx.translate(left + x * scale, top + z * scale);
+      ctx.rotate(-yaw);
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.lineTo(-6, -5);
+      ctx.lineTo(6, -5);
+      ctx.closePath();
+      ctx.fillStyle = "#db4229";
+      ctx.fill();
+      ctx.strokeStyle = "#fffaf0";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      marker(x, z);
+    }
     // Split the same print at the hinge so each leaf can rotate independently.
     for (const leaf of [west, east]) {
       leaf.width = Math.round(leaf.clientWidth * ratio);
@@ -134,11 +152,48 @@ export function controls(id: Campus, current: Catalog, actions: {
       actions.jump(target);
       fold();
     } else {
-      const url = `?campus=${selected}&x=${target.x}&z=${target.z}`;
-      void fold().then(() => { location.search = url; });
+      const params = destination(selected, target);
+      void fold().then(() => { location.search = params.toString(); });
     }
   }
   element("spawn").onclick = () => { if (map) choose(...map.spawn); };
+  function destination(campus: Campus, { x, z }: Position) {
+    // Keep millimeter rounding inside the original walkable cell.
+    const meters = (value: number) => String(Math.min(+value.toFixed(3), Math.floor(value) + 0.999));
+    const params = new URLSearchParams({ campus, x: meters(x), z: meters(z) });
+    if (new URLSearchParams(location.search).get("time") === "night") params.set("time", "night");
+    return params;
+  }
+  share.onclick = async () => {
+    const token = request;
+    const pose = actions.viewpoint();
+    const url = new URL(location.pathname, location.origin);
+    url.search = destination(id, pose).toString();
+    url.searchParams.set("yaw", String(+pose.yaw.toFixed(5)));
+    url.searchParams.set("pitch", String(+pose.pitch.toFixed(5)));
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ title: names[id] + "校区 · DLUT Online", url: url.href });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url.href);
+      if (token === request) hint.textContent = "视角链接已复制";
+    } catch {
+      if (token !== request) return;
+      const link = document.createElement("input");
+      link.readOnly = true;
+      link.value = url.href;
+      link.setAttribute("aria-label", "手动复制视角链接");
+      link.onclick = () => link.select();
+      hint.replaceChildren(link);
+      link.focus();
+      link.select();
+    }
+  };
   let request = 0;
   async function select(campus: Campus, animate = false) {
     const token = ++request;
@@ -146,6 +201,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     const flip = animate && campus !== selected;
 
     selected = campus;
+    share.hidden = campus !== id;
     map = undefined;
     element("mapTitle").textContent = names[campus] + "校区";
     if (!animate) west.width = east.width = 1;
