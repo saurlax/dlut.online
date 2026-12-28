@@ -10,7 +10,6 @@ body:has(dialog[open]) #weather { visibility: hidden }
   width: 25px; stroke-width: 2;
   filter: drop-shadow(0 1px 1px #111b) drop-shadow(0 2px 4px #1116);
 }
-#weather a { color: inherit; pointer-events: auto; text-underline-offset: 2px }
 .reading:has(#adjust:not([hidden])) { padding-right: 24px }
 #adjust { position: absolute; inset: 0; pointer-events: auto; padding: 0; background: none; text-align: right }
 #adjust svg { width: 18px; vertical-align: middle; stroke-width: 3 }
