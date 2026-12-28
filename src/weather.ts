@@ -142,7 +142,7 @@ function atmosphere(date: Date, latitude: number, longitude: number, weather: We
 }
 
 export function observeWeather(id: keyof typeof locations, multiplayer: boolean, preview: string | null,
-  update: (state: SkyState) => void) {
+  update: (state: SkyState) => void, restored?: { fixed?: number; preset: number }) {
   const { latitude, longitude } = locations[id];
   const query = `?latitude=${latitude}&longitude=${longitude}&timeformat=unixtime&current=`;
   const url = multiplayer ? `/api/game/${id}/weather` :
@@ -165,6 +165,11 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
   if (!multiplayer) {
     if (preview === "night") fixed = 21 * 60;
     if (preview === "day") fixed = 12 * 60;
+    if (restored && Number.isInteger(restored.preset) && presets[restored.preset] &&
+        (restored.fixed === undefined || (Number.isInteger(restored.fixed) && restored.fixed >= 0 && restored.fixed < 1440))) {
+      preset = restored.preset;
+      fixed = restored.fixed;
+    }
     minutes.oninput = () => { fixed = minutes.valueAsNumber; show(); };
     live.onclick = () => {
       fixed = undefined;
@@ -241,5 +246,5 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
   let tick: number;
   show();
   void refresh();
-  return () => timePreview;
+  return { timePreview: () => timePreview, snapshot: () => ({ fixed, preset }) };
 }

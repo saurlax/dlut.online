@@ -34,7 +34,49 @@ function restore(key: string) {
   } catch { return; }
 }
 
-export function graphics(gpu: boolean, resize: () => void) {
+const rendererKey = "dlut.renderer";
+
+export function rendererPreference() {
+  try {
+    const value = localStorage.getItem(rendererKey);
+    if (value === "gl" || value === "gpu") return value;
+  } catch { /* Use automatic selection when storage is unavailable. */ }
+  return "auto";
+}
+
+function rendererControls(gpu: boolean, preference: string, reload: () => void) {
+  const actual = gpu ? "gpu" : "gl";
+  const name = gpu ? "WebGPU" : "WebGL2";
+  document.querySelector("#backend")!.textContent = name;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("#renderer button");
+  const action = document.querySelector<HTMLElement>("#rendererAction")!;
+  const note = document.querySelector<HTMLElement>("#rendererNote")!;
+  const apply = document.querySelector<HTMLButtonElement>("#reloadRenderer")!;
+  let selected = preference;
+  function select(value: string) {
+    selected = value;
+    buttons.forEach(button => button.setAttribute("aria-pressed", String(button.value === selected)));
+    const pending = selected !== preference;
+    const fallback = preference !== "auto" && preference !== actual;
+    action.hidden = !pending && !fallback;
+    apply.hidden = !pending;
+    note.textContent = pending ? "当前使用 " + name :
+      fallback ? (gpu ? "WebGL2" : "WebGPU") + " 不可用，已使用 " + name : "";
+  }
+  buttons.forEach(button => { button.onclick = () => select(button.value); });
+  apply.onclick = () => {
+    try {
+      localStorage.setItem(rendererKey, selected);
+    } catch {
+      note.textContent = "浏览器无法保存选择";
+      return;
+    }
+    reload();
+  };
+  select(preference);
+}
+
+export function graphics(gpu: boolean, preference: string, resize: () => void, reload: () => void) {
   const key = "dlut.graphics.v1." + (gpu ? "gpu" : "gl");
   const saved = restore(key);
   const options = saved?.options ?? presets.map(p => ({ ...p }));
@@ -58,7 +100,7 @@ export function graphics(gpu: boolean, resize: () => void) {
   const test = dialog.querySelector<HTMLButtonElement>("#testQuality")!;
   const status = panel.querySelector<HTMLElement>("#qualityStatus")!;
   const usage = dialog.querySelector<HTMLMeterElement>("#usage")!;
-  dialog.querySelector("#backend")!.textContent = gpu ? "WebGPU" : "WebGL2";
+  rendererControls(gpu, preference, reload);
 
   function display() {
     const p = options[level];

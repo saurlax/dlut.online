@@ -124,6 +124,13 @@
           <meter id="usage" aria-label="每帧预算使用比例" max="1"></meter>
           <p id="loadNote" hidden>以每秒 30 帧为目标，每帧可用 33.3 毫秒。负载按当前场景的帧间隔估算，包含等待屏幕刷新的时间。</p>
         </div>
+        <div class="choice" id="renderer" role="group" aria-label="渲染后端">
+          <span>渲染后端</span><button value="auto">自动</button><button value="gpu">WebGPU</button><button value="gl">WebGL2</button>
+        </div>
+        <div id="rendererAction" hidden>
+          <small id="rendererNote" role="status"></small>
+          <button id="reloadRenderer" hidden>刷新应用</button>
+        </div>
         <div class="choice" id="scale" role="group" aria-label="分辨率倍率上限">
           <span>分辨率倍率上限</span><button>0.75×</button><button>1×</button><button>1.5×</button>
         </div>

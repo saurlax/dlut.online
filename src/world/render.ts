@@ -12,9 +12,15 @@ import type { Catalog } from "./catalog";
 import { streetlights } from "./lighting";
 import { landscape } from "./ground";
 
-export async function createView(map: Catalog) {
-  const renderer = new T.WebGPURenderer({ powerPreference: "high-performance" });
+async function initRenderer(forceWebGL: boolean) {
+  const renderer = new T.WebGPURenderer({ powerPreference: "high-performance", forceWebGL });
   await renderer.init();
+  return renderer;
+}
+
+export async function createView(map: Catalog, forceWebGL: boolean) {
+  // Three handles WebGPU → WebGL2. A failed forced WebGL2 needs a fresh canvas.
+  const renderer = forceWebGL ? await initRenderer(true).catch(() => initRenderer(false)) : await initRenderer(false);
   const gpu = renderer.coordinateSystem === T.WebGPUCoordinateSystem;
   renderer.domElement.tabIndex = -1;
   renderer.shadowMap.enabled = true;
