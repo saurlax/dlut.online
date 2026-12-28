@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="img-src blob: data:; connect-src 'self' blob: data: ws://127.0.0.1:*">
+  <title>角色工坊 · DLUT Online</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <main>
+    <canvas aria-label="角色工坊，拖动旋转，滚轮或双指缩放"></canvas>
+    <p role="status">将含贴图的 GLB 文件拖到这里，或选择本地模型</p>
+    <div class="views" role="group" aria-label="取景" hidden>
+      <button aria-pressed="true">正面</button>
+      <button aria-pressed="false">四分之三</button>
+      <button aria-pressed="false">侧面</button>
+      <button aria-pressed="false">背面</button>
+    </div>
+  </main>
+  <form autocomplete="off">
+    <header><h1>角色工坊</h1><button type="button" id="open">选择 GLB</button></header>
+    <input type="file" accept=".glb" hidden>
+    <p id="info">文件只在本机打开。可先用 Blender 导出带骨骼和形态键的 GLB。</p>
+    <fieldset hidden>
+      <div class="actions">
+        <button type="button" id="focus">面部特写</button>
+        <button type="reset">恢复默认</button>
+      </div>
+      <label>动作 <select></select></label>
+      <div class="tabs" role="group" aria-label="调整部位">
+        <button type="button" aria-pressed="true">捏脸</button>
+        <button type="button">体型</button>
+        <button type="button">服装</button>
+        <button type="button">形态键</button>
+        <button type="button">部件</button>
+      </div>
+      <section aria-label="捏脸"></section>
+      <section aria-label="体型" hidden></section>
+      <section aria-label="服装" hidden></section>
+      <section aria-label="形态键" hidden></section>
+      <section aria-label="部件" hidden></section>
+    </fieldset>
+  </form>
+  <script type="module" src="./studio.ts"></script>
+</body>
+</html>

@@ -22,7 +22,7 @@ DLUT Online 支持三个校区的第一人称单机和多人漫游。浏览器�
 | [index.html](../index.html) | 站点入口 |
 | [src/](../src/) | 漫游逻辑、输入与渲染 |
 | [server/](../server/) | 独立 Go 模块，使用 PocketBase 和 Gorilla WebSocket |
-| [campuses/](../campuses/) | 每个校区一个本地 Blender 文件 |
+| `assets/` | 本地校区源文件、校园资源包和[角色资产](rendering.md#成品角色预览)，Git 忽略整个目录 |
 | [scripts/](../scripts/) | [编辑与导出校区](campus.md#编辑校区)、构建地图索引和植被分块 |
 | `references/` | 本地原始参考资料，来源见[署名说明](campus.md#资料来源) |
 | [assets.json](../assets.json) | 校园资源包的发布标签与 SHA-256 |
@@ -32,13 +32,13 @@ DLUT Online 支持三个校区的第一人称单机和多人漫游。浏览器�
 
 ## 本地运行
 
-使用 Node.js 24–26 和 pnpm 11.6.0，在根目录执行 `pnpm install --frozen-lockfile`。按[校园资源规则](campus.md#构建与加载)准备输入。首次发布资源前可直接使用 Blender 5.1 和三个校区源文件，或将已有资源包放到 `.local/campuses.zip`。
+使用 Node.js 24–26 和 pnpm 11.6.0，在根目录执行 `pnpm install --frozen-lockfile`。按[校园资源规则](campus.md#构建与加载)准备输入。首次发布资源前可直接使用 Blender 5.1 和三个校区源文件，或将已有资源包放到 `assets/campuses.zip`。
 
 | 根目录命令 | 作用 |
 | --- | --- |
 | `pnpm dev` | 准备校园资源并启动 Vite 单机开发 |
 | `pnpm build` | 增量更新校园资源并构建站点到 `dist/` |
-| `pnpm build:assets` | 按需生成分发包 `.local/campuses.zip` |
+| `pnpm build:assets` | 按需生成分发包 `assets/campuses.zip` |
 | `pnpm preview` | 本地预览构建后的单机站点 |
 | `pnpm dev:server` | 使用 Go 1.27 启动[联机站点](http://127.0.0.1:8415/)，需要先构建 `dist/` |
 | `pnpm build:server` | 编译服务端到 `.local/bin/` |

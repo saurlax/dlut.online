@@ -8,7 +8,7 @@ export default defineConfig(async ({ mode, isPreview }) => {
     server: {
       fs: {
         deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**",
-          "**/.cache/**", "**/references/**", "**/*.blend*"],
+          "**/.cache/**", "**/references/**", "**/assets/**", "**/*.blend*"],
       },
     },
   };

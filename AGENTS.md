@@ -22,7 +22,7 @@
 ## 文档分工
 
 - [README.md](README.md) 面向玩家，介绍校园、画面和漫游操作。仅在用户要求或产品定位变化时调整。
-- [规范索引](spec/README.md) 维护目录说明和开发命令。每个校区在 `campuses/` 维护一个本地 `.blend`，源文件和导出产物均由 Git 忽略。
+- [规范索引](spec/README.md) 维护目录说明和开发命令。校区源文件放在 `assets/campuses/`，角色资产放在 `assets/characters/`。Git 忽略本地 `assets/` 和校园导出产物。
 - [spec/](spec/README.md) 按功能维护当前行为和约束。变更功能时同步更新对应规范，新增文档时更新索引。设计目标与已实现行为分开写。
 - [校园数据](spec/campus.md#资料来源) 记录资料来源、署名与许可。原始参考资料放在本地 `references/`，临时文件放在 `.local/`。
 

@@ -41,3 +41,25 @@
 ## 其他游客
 
 [游客模型](../src/world/visitors.ts)由三维几何体构成，衣服颜色由游客编号决定。移动时摆动四肢，头顶昵称采用白字深色描边，从 24 米到 32 米逐渐淡出。传送后直接切换到目标位置，玩家离开快照范围后释放模型和名牌。
+
+## 成品角色预览
+
+在根目录执行 `pnpm exec vite --mode client --host 127.0.0.1`，在终端显示的地址下打开 [`/examples/character/`](../examples/character/index.html)。这是开发预览，正式站点沿用原有游客模型。
+
+角色源文件与导出件放在本地 `assets/characters/<角色名>/`。从 Blender 导出内嵌贴图的未压缩 GLB，保留需要的形态键、独立网格和动作。用文件选择器打开或将 GLB 拖入页面。浏览器在本地读取文件，切换模型或刷新会丢弃预览调整。
+
+- 正面、四分之三、侧面和背面按模型朝向 +Z 取景。面部特写按站立全身模型的顶部估算，半身像可用滚轮缩放和右键平移。
+- 形态键滑块以导入权重为基准叠加偏移，同名形态键联动。动作中的同名动画轨道会覆盖手动调整。
+- `Face_` 和 `Body_` 开头的形态键分别进入捏脸和体型面板。衣物、头颈和皮肤共用同名体型键。其余形态键单独调整。
+- 至少包含两套完整搭配时显示服装面板。`Outfit_original`、`Outfit_formal` 与各自同后缀的 `Skin_` 网格配套。`Top_tee`、`Top_shirt` 与同后缀的皮肤、`Trousers` 和 `Shoes` 配套。切换套装会隐藏其他搭配，上衣和长裤可分别调色。其余网格在部件面板独立开关。
+- 带套装和 `Idle` 动作的模型默认播放待机。恢复默认会还原动作、部件、服装、颜色和形态键，回到当前面板的正面视角。
+
+### 本地角色样件
+
+将 [Avatar Studio 的 Rocketbox 衍生模型](https://github.com/memoriesrohit/avatar-studio/tree/2fd9ec82fbe1613d40ae38aadcca3f410725f740/models) 中的 `kenji_formal.glb`、`mei_casual.glb` 和仓库的 `THIRD_PARTY_NOTICES.md` 保存在 `assets/characters/rocketbox/`。在仓库根目录用 Blender 5.1 执行 [形态键脚本](../examples/character/prepare.py)：
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P examples/character/prepare.py
+```
+
+脚本按这两个网格的坐标生成下颌、下巴、眼睛开合、眼距、鼻梁、嘴宽以及肩、胸、腰、胯的形态键，写入同目录的 `Kenji` 和 `Mei` 两组 .blend 与 .glb 文件。再次运行会覆盖这两组文件。其他模型需要在 Blender 中按自身拓扑制作形态键。

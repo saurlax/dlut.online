@@ -14,6 +14,7 @@
   },
   "include": [
     "src",
+    "examples/character",
     "scripts",
     "vite.config.ts"
   ]
