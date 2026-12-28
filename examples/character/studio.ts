@@ -53,6 +53,11 @@ function frame(index: number) {
     controls.target.y = box.max.y - size.y * 0.105;
     span = size.y * 0.24 / Math.min(1, camera.aspect);
   }
+  if (!closeUp) {
+    const reserve = Math.min(0.28, 82 / canvas.clientHeight);
+    span /= 1 - reserve;
+    controls.target.y -= span * reserve * 0.5;
+  }
   camera.position.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(span * 2.72);
   camera.position.add(controls.target);
   controls.update();
@@ -67,6 +72,7 @@ new ResizeObserver(() => {
 }).observe(canvas);
 views.forEach((button, i) => button.onclick = () => frame(i));
 tabs.forEach((button, i) => button.onclick = () => {
+  if (i < 3 && closeUp !== (i === 0)) focus.click();
   select(tabs, i);
   panels.forEach((panel, j) => panel.hidden = i !== j);
 });
@@ -96,22 +102,99 @@ function release(model: T.Group) {
   }
 }
 
+const titles = new Map(Object.entries({
+  Face_Jaw: "下颌宽度", Face_Chin: "下巴长度", Face_Eyes: "眼睛开合",
+  Face_Spacing: "眼距", Face_Nose: "鼻梁高度", Face_Mouth: "嘴唇宽度",
+  Body_Shoulders: "肩宽", Body_Chest: "胸厚", Body_Waist: "腰宽", Body_Hips: "胯宽",
+}));
+
+function wardrobe(parts: Map<string, T.Mesh>) {
+  const outfits = [
+    { name: "原装", meshes: ["Outfit_original", "Skin_original"] },
+    { name: "正装", meshes: ["Outfit_formal", "Skin_formal"] },
+    { name: "衬衫", meshes: ["Top_shirt", "Skin_shirt", "Trousers", "Shoes"] },
+    { name: "T 恤", meshes: ["Top_tee", "Skin_tee", "Trousers", "Shoes"] },
+  ].filter(outfit => outfit.meshes.every(name => parts.has(name)));
+  if (outfits.length < 2) return new Set<string>();
+  const garments = new Set(outfits.flatMap(outfit => outfit.meshes));
+  const colors = document.createElement("div");
+  for (const [labelText, names, initial] of [
+    ["上衣", ["Top_tee", "Top_shirt"], "#d0e1eb"],
+    ["长裤", ["Trousers"], "#384459"],
+  ] as const) {
+    const materials = new Set<T.MeshStandardMaterial>();
+    for (const name of names) {
+      if (!garments.has(name)) continue;
+      const mesh = parts.get(name)!;
+      const tint = (mat: T.Material) => {
+        if (!(mat instanceof T.MeshStandardMaterial)) return mat;
+        const clone = mat.clone();
+        materials.add(clone);
+        return clone;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
+    }
+    if (!materials.size) continue;
+    const label = document.createElement("label");
+    const color = document.createElement("input");
+    color.type = "color";
+    color.defaultValue = initial;
+    color.oninput = () => materials.forEach(mat => mat.color.set(color.value));
+    color.dispatchEvent(new Event("input"));
+    label.append(labelText, color);
+    colors.append(label);
+  }
+  for (const [index, outfit] of outfits.entries()) {
+    const label = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "outfit";
+    radio.defaultChecked = index === 0;
+    radio.oninput = () => {
+      if (!radio.checked) return;
+      for (const name of garments) {
+        parts.get(name)!.visible = outfit.meshes.includes(name);
+      }
+      colors.hidden = !outfit.meshes.includes("Trousers");
+    };
+    label.append(radio, outfit.name);
+    panels[2].append(label);
+    if (radio.checked) radio.dispatchEvent(new Event("input"));
+  }
+  panels[2].append(colors);
+  return garments;
+}
+
 function buildControls(model: GLTF) {
   action.replaceChildren(new Option("静止", "-1", true, true));
   model.animations.forEach((clip, i) => action.add(new Option(clip.name || String(i), String(i))));
   action.disabled = model.animations.length === 0;
   for (const panel of panels) panel.replaceChildren();
 
+  const parts = new Map<string, T.Mesh>();
+  model.scene.traverse(part => {
+    if (part instanceof T.Mesh) parts.set(part.name, part);
+  });
+  const garments = wardrobe(parts);
   const shapes = new Map<string, Array<(value: number) => void>>();
   model.scene.traverse(part => {
     if (!(part instanceof T.Mesh)) return;
-    const label = document.createElement("label");
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.defaultChecked = part.visible;
-    toggle.oninput = () => { part.visible = toggle.checked; };
-    label.append(toggle, part.name || part.uuid);
-    panels[1].append(label);
+    if (!garments.has(part.name)) {
+      const label = document.createElement("label");
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.defaultChecked = part.visible;
+      toggle.oninput = () => { part.visible = toggle.checked; };
+      label.append(toggle, part.name || part.uuid);
+      panels[4].append(label);
+    }
+    if (part.name === "Hair" && garments.size) {
+      for (const material of [part.material].flat()) {
+        material.alphaTest = 0.4;
+        material.transparent = false;
+        material.roughness = 0.94;
+      }
+    }
     for (const [name, index] of Object.entries(part.morphTargetDictionary ?? {})) {
       const weights = part.morphTargetInfluences!;
       const initial = weights[index];
@@ -132,11 +215,13 @@ function buildControls(model: GLTF) {
       value.value = slider.value;
       setters.forEach(set => set(slider.valueAsNumber / 100));
     };
-    label.append(name, value, slider);
-    panels[0].append(label);
+    const panel = name.startsWith("Face_") ? 0 : name.startsWith("Body_") ? 1 : 3;
+    label.append(titles.get(name) ?? name, value, slider);
+    panels[panel].append(label);
   }
-  if (!shapes.size) panels[0].textContent = "模型未包含形态键。";
-  tabs[shapes.size ? 0 : 1].click();
+  tabs.forEach((tab, i) => tab.hidden = !panels[i].childElementCount);
+  const first = Array.from(tabs).find(tab => !tab.hidden);
+  first?.click();
   return shapes.size;
 }
 
@@ -146,10 +231,10 @@ action.onchange = () => {
   if (clip) mixer!.clipAction(clip).play();
 };
 form.onreset = () => requestAnimationFrame(() => {
-  mixer?.stopAllAction();
+  if (!action.disabled) action.dispatchEvent(new Event("change"));
   form.querySelectorAll("section input").forEach(input => input.dispatchEvent(new Event("input")));
-  closeUp = false;
-  focus.textContent = "面部特写";
+  closeUp = !panels[0].hidden;
+  focus.textContent = closeUp ? "完整模型" : "面部特写";
   frame(0);
 });
 
@@ -182,10 +267,18 @@ async function openModel(input: File) {
     controls.maxDistance = scale * 15;
     form.querySelector("fieldset")!.hidden = false;
     document.querySelector<HTMLElement>(".views")!.hidden = false;
-    const count = buildControls(model);
-    info.textContent = `${input.name} · ${count} 个形态键 · ${model.animations.length} 段动作`;
     closeUp = false;
     focus.textContent = "面部特写";
+    const count = buildControls(model);
+    info.textContent = `${input.name} · ${count} 个形态键 · ${model.animations.length} 段动作`;
+    const idle = model.animations.findIndex(clip => clip.name === "Idle");
+    if (idle >= 0 && panels[2].childElementCount) {
+      action.options[idle + 1].defaultSelected = true;
+      action.options[0].defaultSelected = false;
+      action.value = String(idle);
+      action.dispatchEvent(new Event("change"));
+      mixer.update(0);
+    }
     frame(0);
     message.hidden = true;
   } catch {
