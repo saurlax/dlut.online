@@ -2,10 +2,12 @@ import * as T from "three";
 
 export type Motion = { x: number; z: number; yaw: number; run: boolean; ms: number };
 
-export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasElement, yaw: number) {
+const pitchLimit = 1.47;
+
+export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasElement, yaw: number, pitch = 0.12) {
   camera.rotation.order = "YXZ";
-  camera.rotation.y = yaw;
-  camera.rotation.x = 0.12;
+  camera.rotation.y = T.MathUtils.euclideanModulo(yaw, 2 * Math.PI);
+  camera.rotation.x = T.MathUtils.clamp(pitch, -pitchLimit, pitchLimit);
   const keys = new Set<string>();
   let enabled = true;
   const stick = document.querySelector<HTMLElement>("#stick")!;
@@ -14,7 +16,7 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
 
   function turn(dx: number, dy: number) {
     camera.rotation.y = T.MathUtils.euclideanModulo(camera.rotation.y - dx * 0.003, 2 * Math.PI);
-    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - dy * 0.003, -1.47, 1.47);
+    camera.rotation.x = T.MathUtils.clamp(camera.rotation.x - dy * 0.003, -pitchLimit, pitchLimit);
   }
   canvas.addEventListener("click", event => {
     if (enabled && event.pointerType === "mouse" && !document.pointerLockElement) {

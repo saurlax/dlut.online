@@ -76,9 +76,17 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
 .leaf canvas { width: 100%; min-height: 0; flex: 1 1 0; cursor: crosshair; background: #e1e9df }
 #paper:focus { outline: none }
 #directory, #paper .mapHeading .close { display: none }
-.mapHeading, .leaf .close, #hint, .north { display: flex; align-items: center; height: 9%; min-height: 36px }
+.mapHeading, .leaf .close, #hint, .mapFooter { display: flex; align-items: center; height: 9%; min-height: 36px }
 #mapTitle { font: bold clamp(16px,3dvh,26px) serif }
-.leaf .close, .north { align-self: flex-end; justify-content: center }
+.leaf .close { align-self: flex-end; justify-content: center }
+.mapFooter { justify-content: flex-end; gap: clamp(8px, 2vw, 24px) }
+#shareView { padding: 0 4px; min-height: 36px; color: var(--red); background: transparent; white-space: nowrap }
+#shareView svg { width: 17px; margin-right: 3px; vertical-align: -3px; stroke-width: 2 }
+#hint input { width: 100%; min-width: 0; padding: 4px; user-select: text }
+@media (max-width: 650px), (max-height: 580px) {
+  #shareView, #hint { font-size: 12px }
+  .mapFooter { gap: 6px }
+}
 .north { font: bold 14px monospace }
 @media (max-width: 650px) and (orientation: portrait) {
   #atlas[open] { display: flex; align-items: center; justify-content: center }
@@ -89,10 +97,10 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   #atlas.raised #paper:not(.dragging) { transition: translate .34s ease }
   #paper.dragging * { cursor: grabbing }
   .mapHeading, #hint { padding-left: var(--indent); white-space: nowrap }
-  .east .close, .north { margin-right: var(--inset); flex-shrink: 0 }
+  .east .close, .mapFooter { margin-right: var(--inset); flex-shrink: 0 }
   #paper.directory .mapHeading { padding-left: 0 }
   #paper.directory .mapHeading .close { position: absolute; left: 52px }
-  #paper.directory .east .close, #paper.directory .north, #paper.directory #hint { visibility: hidden }
+  #paper.directory .east .close, #paper.directory .mapFooter, #paper.directory #hint { visibility: hidden }
   .north { white-space: nowrap }
   #paper #guide { transform: rotateY(9deg) }
   #directory { display: block; white-space: nowrap; color: var(--red); padding: 0 2px; margin-right: 4px; font-size: 13px }

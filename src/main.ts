@@ -33,25 +33,32 @@ const { scene, camera, renderer, render, resize, lights } = createView(map, quer
 const stream = campusStream(scene, map, renderer.shadowMap, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
-const view = firstPerson(camera, renderer.domElement, id === "eda" ? Math.PI : 0);
 const position = { x: map.spawn[0], z: map.spawn[1] };
 let seq = 0, revision = 0, pendingJump = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
 let pending: (Motion & { seq: number })[] = [];
 let arrival: { x: number; z: number } | undefined;
-if (query.has("x") && query.has("z")) {
-  const x = Number(query.get("x")), z = Number(query.get("z"));
-  query.delete("x");
-  query.delete("z");
+function parameter(key: string) {
+  const value = query.get(key)?.trim();
+  if (value && Number.isFinite(Number(value))) return Number(value);
+}
+
+const x = parameter("x"), z = parameter("z");
+if (x !== undefined && z !== undefined && ground.open(x, z)) arrival = { x, z };
+const view = firstPerson(camera, renderer.domElement,
+  (arrival && parameter("yaw")) ?? (id === "eda" ? Math.PI : 0), arrival && parameter("pitch"));
+if (query.has("x") || query.has("z")) {
+  for (const key of ["x", "z", "yaw", "pitch"]) query.delete(key);
   history.replaceState(null, "", "?" + query);
-  if (ground.open(x, z)) arrival = { x, z };
 }
 if (!multiplayer && arrival) Object.assign(position, arrival);
 
 const ui = controls(id, map, {
   multiplayer,
   pause: view.pause,
-  position,
+  viewpoint() {
+    return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
+  },
   jump(p) {
     if (!session) { Object.assign(position, p); return; }
     pendingJump = ++seq;
