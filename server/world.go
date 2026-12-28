@@ -106,12 +106,13 @@ func (r *room) input(c *client, m command, now time.Time) {
 	}
 	c.Ack = m.Seq
 	if m.Type == "teleport" {
-		if now.Before(c.nextJump) || !r.grid.open(m.X, m.Z) {
+		if now.Before(c.nextTeleport) || !r.grid.open(m.X, m.Z) {
 			c.queue(packet{Type: "error", Text: "请稍后选择可通行的地点"})
 			return
 		}
-		c.nextJump = now.Add(time.Second)
+		c.nextTeleport = now.Add(time.Second)
 		c.X, c.Z = m.X, m.Z
+		c.landsAt = time.Time{}
 		c.Revision++
 		c.credit = 0
 		c.lastMove = now
@@ -119,6 +120,9 @@ func (r *room) input(c *client, m command, now time.Time) {
 	}
 	if m.Revision != c.Revision || m.MS <= 0 || m.MS > 100 || math.Abs(m.Yaw) > math.Pi*2 {
 		return
+	}
+	if m.Jump && !now.Before(c.landsAt) {
+		c.landsAt = now.Add(700 * time.Millisecond)
 	}
 	c.Yaw = m.Yaw
 	c.credit = min(0.25, c.credit+now.Sub(c.lastMove).Seconds())
@@ -139,13 +143,23 @@ func (r *room) input(c *client, m command, now time.Time) {
 	}
 }
 
+type playerState struct {
+	player
+	JumpMS int64 `json:"jumpMs,omitempty"`
+}
+
+func (c *client) state(now time.Time) playerState {
+	return playerState{c.player, max(0, c.landsAt.Sub(now).Milliseconds())}
+}
+
 func (r *room) snapshot(c *client, tick uint64) packet {
 	r.Lock()
 	defer r.Unlock()
-	state := packet{Type: "state", Tick: tick, Players: []player{c.player}}
+	now := time.Now()
+	state := packet{Type: "state", Tick: tick, Players: []playerState{c.state(now)}}
 	for p := range r.members {
 		if p != c && math.Hypot(p.X-c.X, p.Z-c.Z) <= 120 {
-			state.Players = append(state.Players, p.player)
+			state.Players = append(state.Players, p.state(now))
 		}
 	}
 	return state
