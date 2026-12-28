@@ -24,7 +24,7 @@ interface Shot {
 
 // Only the local director build exposes this stepping API. The caller awaits each
 // completed frame before taking a screenshot or advancing the simulation.
-export function director(camera: T.PerspectiveCamera, preset: Preset, stream: ReturnType<typeof campusStream>,
+export function director(camera: T.PerspectiveCamera, preset: Preset, stream: ReturnType<typeof campusStream>["stream"],
   resize: (width: number, height: number, preset: Preset) => void, render: (eye: T.Vector3, dt: number) => void, lockSky: () => void) {
   document.querySelectorAll<HTMLElement>("body > :not(canvas)").forEach(el => el.style.setProperty("display", "none", "important"));
   let clock = 0, tick = 0;

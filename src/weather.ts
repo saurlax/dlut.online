@@ -78,7 +78,7 @@ function lakeIce(weather?: Weather) {
   return valid >= 72 ? clamp((cold - 3) / 30) : 0;
 }
 
-export type SkyState = ReturnType<typeof atmosphere>;
+export type SkyState = ReturnType<typeof atmosphere> & { minuteOfDay: number };
 
 function atmosphere(date: Date, latitude: number, longitude: number, weather: Weather | undefined,
   fixed: boolean, selected?: HTMLButtonElement) {
@@ -187,13 +187,14 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
     // Keep the campus calendar day even if the browser uses another time zone.
     const midnight = Math.floor((now + 8 * 3600000) / 86400000) * 86400000 - 8 * 3600000;
     const date = new Date(fixed === undefined ? now : midnight + fixed * 60000);
+    const minuteOfDay = Math.floor((date.getTime() - midnight) / 60000);
     const time = clock.format(date);
     const selected = preset ? presets[preset] : undefined;
     const code = selected ? Number(selected.dataset.code) : weather?.weather_code;
     const summary = code !== undefined ? descriptions[code] : loading ? "天气加载中" : "天气暂不可用";
     display.textContent = `${time}   ${summary}`;
     if (!multiplayer) {
-      minutes.valueAsNumber = fixed ?? Math.floor((now - midnight) / 60000);
+      minutes.valueAsNumber = minuteOfDay;
       minutes.setAttribute("aria-valuetext", time);
       hour.textContent = time;
       live.hidden = fixed === undefined;
@@ -201,7 +202,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
     }
     const state = atmosphere(date, latitude, longitude, weather, fixed !== undefined, selected);
     timePreview = fixed === undefined ? undefined : state.night ? "night" : "day";
-    update(state);
+    update({ ...state, minuteOfDay });
     clearTimeout(tick);
     tick = window.setTimeout(show, 60000 - now % 60000);
   }

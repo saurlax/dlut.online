@@ -1,6 +1,6 @@
 """Local-space details for the Panjin building collections, generated at export."""
 
-from math import cos, sin, tau
+from math import atan2
 
 import bpy
 from mathutils import Color, Vector
@@ -33,10 +33,10 @@ class Detail:
         self.faces.append(tuple(range(start, start + 4)))
         self.colors.append(color)
 
-    def box(self, color, center, along, width, depth, height, vertical=UP):
+    def box(self, color, center, along, width, depth, height):
         x = along * (width / 2)
-        y = vertical.cross(along) * (depth / 2)
-        z = vertical * (height / 2)
+        y = UP.cross(along) * (depth / 2)
+        z = UP * (height / 2)
         start = len(self.vertices)
         for c in (center - z, center + z):
             self.vertices.extend((c - x - y, c + x - y, c + x + y, c - x + y))
@@ -44,7 +44,7 @@ class Detail:
             self.faces.append(tuple(start + i for i in face))
             self.colors.append(color)
 
-    def link(self, collection, anchor):
+    def link(self, collection, anchor, name=None):
         mesh = bpy.data.meshes.new("Panjin " + anchor["building"])
         mesh.from_pydata(self.vertices, [], self.faces)
         slots = {}
@@ -58,12 +58,13 @@ class Detail:
             mesh.materials.append(material)
         for face, color in zip(mesh.polygons, self.colors):
             face.material_index = slots[color]
-        obj = bpy.data.objects.new(mesh.name, mesh)
+        obj = bpy.data.objects.new(name or mesh.name, mesh)
         collection.objects.link(obj)
         obj.parent = anchor
+        return obj
 
 
-def clock(detail, axis):
+def clock(detail, axis, collection, anchor):
     center = Vector((-6, -9, 0))
     across = UP.cross(axis)
     corners = [
@@ -81,11 +82,14 @@ def clock(detail, axis):
             detail.box("Bronze", dial + UP * k + out * 0.08, along, 8, 0.08, w)
         for k in range(0, 8, 2):
             detail.pane("Copper panel", corner + along * (k + 0.5) + out * 0.035 + UP * 20.75, along, 0.98, 41.5)
-        for angle, length in ((0, 3.3), (tau / 3, 2.25)):
-            direction = along * cos(angle) - UP * sin(angle)
-            hand = along * sin(angle) + UP * cos(angle)
-            detail.box("Clock hands", dial + out * 0.18 + hand * (length / 2), direction, 0.27, 0.16, length, hand)
-        detail.box("Clock hands", dial + out * 0.28, along, 0.55, 0.16, 0.55)
+        # Each hand pivots at the dial center. Local +Z becomes glTF +Y (12 o'clock).
+        for kind, length, width, offset in (("Hour", 2.25, 0.4, 0.18), ("Minute", 3.3, 0.24, 0.3)):
+            hand = Detail()
+            hand.box("Clock hands", UP * (length / 2), Vector((1, 0, 0)), width, 0.1, length)
+            obj = hand.link(collection, anchor, f"Clock{kind}_{i}")
+            obj.location = dial + out * offset
+            obj.rotation_euler.z = atan2(along.y, along.x)
+        detail.box("Clock hands", dial + out * 0.36, along, 0.55, 0.16, 0.55)
     return [[p.x, p.y] for p in corners]
 
 
@@ -149,7 +153,7 @@ def enhance(collection, anchor, rings):
     detail = Detail()
     if key == "77986-0":
         # Keep the modeled south wing. Align the tower with the opposite courtyard wall.
-        rings.append(clock(detail, (outline[3] - outline[2]).normalized()))
+        rings.append(clock(detail, (outline[3] - outline[2]).normalized(), collection, anchor))
         for i, a in enumerate(outline):
             if i != 6:
                 teaching(detail, a, outline[(i + 1) % len(outline)], anchor["height"])

@@ -24,6 +24,21 @@ function massing(building: Building, material: T.Material) {
   return mesh;
 }
 
+// The GLB stores each hand upright with its local +Z pointing out of the dial.
+const clockHands = new WeakMap<T.Group, ((minutes: number) => void)[]>();
+
+function clockHand(group: T.Group, node: T.Mesh) {
+  const match = /^Clock(Hour|Minute)_\d+$/.exec(node.name);
+  if (!match) return;
+  const period = match[1] === "Hour" ? 720 : 60;
+  const upright = node.quaternion.clone();
+  if (!clockHands.has(group)) clockHands.set(group, []);
+  clockHands.get(group)!.push(minutes => {
+    node.quaternion.copy(upright);
+    node.rotateZ(-2 * Math.PI * (minutes % period) / period);
+  });
+}
+
 const panes = new WeakMap<T.Group, T.MeshPhysicalNodeMaterial[]>();
 function refraction(group: T.Group, ultra: boolean) {
   const glass = panes.get(group);
@@ -43,6 +58,7 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
   scene.position.set(building.x, 0, building.z);
   scene.traverse(node => {
     if (!(node instanceof T.Mesh)) return;
+    clockHand(scene, node);
     // gltfpack omits constant UVs when both texture transform scales are zero.
     const map = node.material.map;
     if (map && !node.geometry.hasAttribute("uv") && map.repeat.lengthSq() === 0) {
@@ -179,6 +195,13 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     });
   }
 
+  let minuteOfDay = 0;
+  const clocks = new Set<T.Group>();
+  function setTime(minutes: number) {
+    minuteOfDay = minutes;
+    for (const group of clocks) for (const turn of clockHands.get(group)!) turn(minutes);
+  }
+
   let active = 0, ultra = false;
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
@@ -198,6 +221,12 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
         return;
       }
       refraction(group, ultra);
+      const hands = clockHands.get(group);
+      if (hands) {
+        clocks.add(group);
+        group.addEventListener("removed", () => clocks.delete(group));
+        for (const turn of hands) turn(minuteOfDay);
+      }
       tier.group = group;
       scene.add(group);
       show(region);
@@ -211,7 +240,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
   }
 
   let last = -Infinity;
-  return (camera: T.PerspectiveCamera, now: number, preset: Preset) => {
+  function stream(camera: T.PerspectiveCamera, now: number, preset: Preset) {
     if (now - last < 120) return;
     last = now;
     ultra = preset.ultra;
@@ -265,5 +294,6 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     queue.sort((a, b) => a.region.priority - b.region.priority);
     for (const { region, tier } of queue.slice(0, 4 - active)) void request(region, tier);
     return active === 0 && queue.length === 0;
-  };
+  }
+  return { stream, setTime };
 }

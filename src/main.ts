@@ -36,10 +36,14 @@ const map: Catalog = await index.json();
 const preference = rendererPreference();
 const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, preference === "gl");
 const recording = import.meta.env.MODE === "director" && !multiplayer;
+const { stream, setTime } = campusStream(scene, map, shadow, lights);
+function applySky(state: SkyState) {
+  setTime(state.minuteOfDay);
+  setSky(state);
+}
 let nextSky: SkyState;
 const weather = observeWeather(id, multiplayer, query.get("time"),
-  recording ? state => { nextSky = state; } : setSky, history.state?.weather);
-const stream = campusStream(scene, map, shadow, lights);
+  recording ? state => { nextSky = state; } : applySky, history.state?.weather);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
 const position = { x: map.spawn[0], z: map.spawn[1] };
@@ -124,7 +128,7 @@ document.addEventListener("visibilitychange", quality.reset);
 new ResizeObserver(() => { needsResize = true; quality.reset(); }).observe(document.body);
 if (recording) {
   const { director } = await import("./shot");
-  Object.assign(window, { director: director(camera, ultra, stream, resize, render, () => setSky(nextSky)) });
+  Object.assign(window, { director: director(camera, ultra, stream, resize, render, () => applySky(nextSky)) });
 } else renderer.setAnimationLoop(now => {
   const dt = Math.min(Math.max(now - previous, 0), 100);
   previous = now;
