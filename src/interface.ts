@@ -175,7 +175,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     if (!map || atlas.classList.contains("folding")) return;
     if (actions.multiplayer && !online) { hint.textContent = "连接恢复后可传送"; return; }
     if (x < 0 || z < 0 || x >= map.width || z >= map.height) { hint.textContent = "请选择校区范围内的地点"; return; }
-    const { open } = terrain(map);
+    const { floor } = terrain(map);
     // Find the closest walkable cell around a building or shoreline.
     let target: Position | undefined;
     let best = 100 ** 2;
@@ -184,7 +184,8 @@ export function controls(id: Campus, current: Catalog, actions: {
         const d = dx * dx + dz * dz;
         if (d >= best) continue;
         const px = Math.floor(x) + dx + 0.5, pz = Math.floor(z) + dz + 0.5;
-        if (open(px, pz)) { best = d; target = { x: px, z: pz }; }
+        const y = floor(px, pz);
+        if (y !== undefined) { best = d; target = { x: px, y, z: pz }; }
       }
     }
     if (!target) { hint.textContent = "附近没有可通行地面"; return; }
@@ -197,10 +198,11 @@ export function controls(id: Campus, current: Catalog, actions: {
     }
   }
   element("spawn").onclick = () => { if (map) choose(...map.spawn, true); };
-  function destination(campus: Campus, { x, z }: Position) {
+  function destination(campus: Campus, { x, y, z }: Position) {
     // Keep millimeter rounding inside the original walkable cell.
     const meters = (value: number) => String(Math.min(+value.toFixed(3), Math.floor(value) + 0.999));
     const params = new URLSearchParams({ campus, x: meters(x), z: meters(z) });
+    if (y !== 0) params.set("y", y.toFixed(4));
     const preview = actions.timePreview();
     if (preview) params.set("time", preview);
     return params;

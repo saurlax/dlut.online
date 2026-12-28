@@ -121,3 +121,83 @@ func TestChatRateLimitAndSender(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+func TestWalkOverAndUnderBridge(t *testing.T) {
+	r := testRoom()
+	// Two approach slopes and a level span over a blocked patch.
+	for _, s := range [][4]float64{{12, 0, 18, 3}, {18, 3, 24, 3}, {24, 3, 30, 0}} {
+		x, y, u, v := s[0], s[1], s[2], s[3]
+		r.grid.floors = append(r.grid.floors, [9]float64{x, 9, y, u, 9, v, u, 12, v}, [9]float64{x, 9, y, u, 12, v, x, 12, y})
+	}
+	r.grid.blocked[10*200+19] = true
+	c := &client{events: make(chan packet, 4)}
+	r.join(c, 1)
+	now := time.Now()
+	move := func(x, z float64, n int) {
+		for i := 0; i < n; i++ {
+			now = now.Add(time.Millisecond * 100)
+			r.input(c, command{Type: "move", Seq: c.Ack + 1, Revision: c.Revision, X: x, Z: z, MS: 100, Run: true}, now)
+		}
+	}
+	move(1, 0, 16)
+	if c.X < 20 || c.Y != 3 {
+		t.Fatalf("failed ascent: %+v", c.player)
+	}
+	move(0, 1, 5)
+	if c.Z > 12 || c.Y != 3 {
+		t.Fatal("walked off bridge edge")
+	}
+	move(1, 0, 16)
+	if c.X < 30 || c.Y != 0 {
+		t.Fatalf("failed descent: %+v", c.player)
+	}
+	move(-1, 0, 32)
+	if c.X >= 12 || c.Y != 0 {
+		t.Fatalf("failed reverse crossing: %+v", c.player)
+	}
+	jump := func(z, y float64) {
+		now = now.Add(time.Second)
+		r.input(c, command{Type: "teleport", Seq: c.Ack + 1, X: 21, Y: y, Z: z}, now)
+	}
+	jump(7, 0)
+	move(0, 1, 10)
+	if c.Z < 13 || c.Y != 0 {
+		t.Fatal("could not pass below bridge")
+	}
+	jump(10, 1.5)
+	if c.Revision != 1 {
+		t.Fatal("accepted midair teleport")
+	}
+	jump(10, 3)
+	if c.Revision != 2 || r.snapshot(c, 1).Players[0].Y != 3 {
+		t.Fatal("lost bridge elevation")
+	}
+	if _, ok := r.grid.floor(14, 10, 0); ok {
+		t.Fatal("walked under low stairs")
+	}
+}
+
+func TestModelCollisionAtDoorway(t *testing.T) {
+	g := testRoom().grid
+	// A door opening across a spatial partition, with a thin lintel above it.
+	g.mesh = indexMesh([]triangle{
+		{12, 7, 0, 12, 9.7, 0, 12, 9.7, 3},
+		{12, 10.3, 0, 12, 13, 0, 12, 10.3, 3},
+		{12, 9, 2.1, 12, 11, 2.1, 12, 10, 3},
+	}, g.Width, g.Height)
+	for _, c := range []struct {
+		x, z float64
+		open bool
+	}{
+		{12, 10, true}, {12, 9.9, false}, {12, 10.1, false}, {11.8, 9.6, false}, {12.26, 9.6, true},
+	} {
+		if _, ok := g.floor(c.x, c.z, 0); ok != c.open {
+			t.Errorf("at (%g,%g) got open=%t", c.x, c.z, ok)
+		}
+	}
+	// The same opening blocks a player standing on a raised landing.
+	g.floors = [][9]float64{{11, 9, .25, 13, 9, .25, 12, 11, .25}}
+	if _, ok := g.floor(12, 10, 0); ok {
+		t.Error("walked through the lintel")
+	}
+}

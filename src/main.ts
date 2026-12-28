@@ -46,32 +46,36 @@ const weather = observeWeather(id, multiplayer, query.get("time"),
   recording ? state => { nextSky = state; } : applySky, history.state?.weather);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
-const position = { x: map.spawn[0], z: map.spawn[1] };
+const position = { x: map.spawn[0], y: 0, z: map.spawn[1] };
 let landsAt = 0;
 let seq = 0, revision = 0, pendingTeleport = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
 let pending: (Motion & { seq: number })[] = [];
-let arrival: { x: number; z: number } | undefined;
+let arrival: typeof position | undefined;
 function parameter(key: string) {
   const value = query.get(key)?.trim();
   if (value && Number.isFinite(Number(value))) return Number(value);
 }
 
 const x = parameter("x"), z = parameter("z");
-if (x !== undefined && z !== undefined && ground.open(x, z)) arrival = { x, z };
+if (x !== undefined && z !== undefined) {
+  const y = ground.floor(x, z, parameter("y"));
+  if (y !== undefined) arrival = { x, y, z };
+}
 const view = firstPerson(camera, renderer.domElement,
   arrival && parameter("yaw"), arrival && parameter("pitch"));
 if (query.has("x") || query.has("z")) {
-  for (const key of ["x", "z", "yaw", "pitch"]) query.delete(key);
+  for (const key of ["x", "y", "z", "yaw", "pitch"]) query.delete(key);
   history.replaceState(null, "", "?" + query);
 }
 if (!multiplayer && arrival) Object.assign(position, arrival);
 
+let viewpoint = { ...position };
 const ui = controls(id, map, {
   multiplayer, timePreview: weather.timePreview,
   pause: view.pause,
   viewpoint() {
-    return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
+    return { ...viewpoint, yaw: camera.rotation.y, pitch: camera.rotation.x };
   },
   teleport(p, spawn) {
     if (spawn) view.faceNorth();
@@ -101,6 +105,7 @@ const session = multiplayer ? connect(id, {
     if (revision !== self.revision) landsAt = 0;
     revision = self.revision;
     position.x = self.x;
+    position.y = self.y;
     position.z = self.z;
     if (pending.some(input => input.jump && input.seq <= self.ack)) {
       landsAt = Math.min(landsAt, performance.now() + (self.jumpMs ?? 0));
@@ -125,6 +130,7 @@ const quality = graphics(gpu, preference, () => { needsResize = true; }, () => {
   const target = multiplayer && arrival ? arrival : position;
   url.searchParams.set("x", String(target.x));
   url.searchParams.set("z", String(target.z));
+  if (target.y !== 0) url.searchParams.set("y", String(target.y));
   url.searchParams.set("yaw", String(camera.rotation.y));
   url.searchParams.set("pitch", String(camera.rotation.x));
   history.replaceState({ weather: weather.snapshot() }, "", url);
@@ -169,7 +175,8 @@ if (recording) {
   }
   const predicted = { ...position };
   if (session?.online && !pendingTeleport && pending.length < 60) ground.move(predicted, view.input(elapsed));
-  camera.position.set(predicted.x, 1.65 + jumpHeight(landsAt - now) + ground.elevation(predicted.x, predicted.z), predicted.z);
+  viewpoint = predicted;
+  camera.position.set(predicted.x, 1.65 + predicted.y + jumpHeight(landsAt - now) + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now, quality.preset);
   people?.update(camera, now, dt / 1000, viewHeight);
   ui.updateMinimap();

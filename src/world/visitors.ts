@@ -54,7 +54,7 @@ function visitor(player: Player) {
   tag.center.set(0.5, 0);
   tag.position.y = 1.86;
   body.add(tag);
-  body.position.set(player.x, 0, player.z);
+  body.position.set(player.x, player.y, player.z);
   body.rotation.y = player.yaw;
   return {
     body, tag, limbs, shadow, target: player, landsAt: 0,
@@ -84,7 +84,7 @@ export function visitors(scene: T.Scene, elevation: (x: number, z: number) => nu
           scene.add(actor.body);
           actors.set(p.id, actor);
         }
-        if (actor.target.revision !== p.revision) actor.body.position.set(p.x, 0, p.z);
+        if (actor.target.revision !== p.revision) actor.body.position.set(p.x, p.y, p.z);
         actor.landsAt = p.jumpMs ? performance.now() + p.jumpMs : 0;
         actor.target = p;
       }
@@ -98,7 +98,7 @@ export function visitors(scene: T.Scene, elevation: (x: number, z: number) => nu
         body.position.z += dz * alpha;
         const height = jumpHeight(landsAt - now);
         shadow.position.y = 0.012 - height;
-        body.position.y = height + elevation(body.position.x, body.position.z);
+        body.position.y = target.y + height + elevation(body.position.x, body.position.z);
         const angle = target.yaw - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
         const swing = Math.min(0.55, Math.hypot(dx, dz) * 1.8) * Math.sin(now / 94);

@@ -11,12 +11,12 @@ import (
 )
 
 type command struct {
-	Type          string
-	Seq           uint64
-	Revision      int
-	X, Z, Yaw, MS float64
-	Run, Jump     bool
-	Text          string
+	Type             string
+	Seq              uint64
+	Revision         int
+	X, Y, Z, Yaw, MS float64
+	Run, Jump        bool
+	Text             string
 }
 
 type packet struct {
