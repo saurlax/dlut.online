@@ -19,7 +19,7 @@ body:has(dialog[open]) #weather { visibility: hidden }
   box-sizing: border-box; width: min(388px, 100vw - 28px); max-width: none;
   max-height: calc(var(--view-height) - 28px); margin: auto auto auto max(var(--edge), 4vw);
   padding: 0 28px; color: var(--blue); background: #fffefa; box-shadow: 0 12px 48px #11273542;
-  font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums;
+  font: 15px/1.5 var(--font); font-variant-numeric: tabular-nums;
   scrollbar-width: thin; overscroll-behavior: contain;
 }
 #climate::backdrop { background: #0c202c20 }
@@ -31,7 +31,7 @@ body:has(dialog[open]) #weather { visibility: hidden }
 #climate :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
 #climate header, .clockRow, .ticks { display: flex; align-items: center; justify-content: space-between }
 #climate header { gap: 12px; height: 78px; border-bottom: 1px solid var(--rule) }
-#climate h2 { font: 900 28px/1 serif; flex: none }
+#climate h2 { font: 900 28px/1 var(--font); flex: none }
 #climate .horizon { min-width: 0; width: 132px; margin-left: auto; stroke-width: 1.6 }
 #climate .horizon circle { fill: var(--red); stroke: none }
 #climate .close { width: 44px; height: 44px; margin-right: -10px; flex: none }

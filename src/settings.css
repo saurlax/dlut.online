@@ -38,7 +38,7 @@
 #settings [role=tablist] { display: flex; border-bottom: 1px solid var(--rule) }
 #settings [role=tab] { height: 44px; padding: 0 14px; font-size: 17px }
 #settings [aria-selected=true] { color: var(--red); box-shadow: 0 2px var(--red) }
-#about h3 { margin: 28px 0 6px; font: 700 28px/1.2 Georgia, serif }
+#about h3 { margin: 28px 0 6px; font: 700 28px/1.2 var(--font) }
 #about p { margin: 0; line-height: 1.8; color: var(--muted) }
 #about dl { margin: 24px 0 30px }
 #about dl div {
