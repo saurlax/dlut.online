@@ -24,7 +24,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   transform: translateZ(-1px) rotateY(180deg);
   content: "大连理工大学\A 校园导览图";
   white-space: pre; padding: 20% 9%; color: var(--paper);
-  font: 900 clamp(16px, min(4.6vw, 3.6dvh), 36px)/1.4 serif;
+  font: 900 clamp(16px, min(4.6vw, 3.6dvh), 36px)/1.4 var(--font);
   background: linear-gradient(90deg,#142e3d,transparent 9%),
               linear-gradient(var(--blue) 73%,#d54c32 73% 75%,#f2e7c9 75%);
   outline: 1px solid #e4c895; outline-offset: -9px;
@@ -53,8 +53,8 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   #atlas #paper, #atlas #paper section, #atlas .turn { animation: none !important; transition: none }
 }
 .masthead { padding: 6% 8% 0; background: var(--blue); color: var(--paper); border-bottom: 5px solid #ce4c31 }
-.masthead small { font: bold clamp(9px,1.25dvh,13px) monospace; color: #e4c895 }
-.masthead h2 { margin: 5% 0 1%; font: 900 clamp(18px, min(3.5vw,4.3dvh),40px)/1.23 serif }
+.masthead small { font: bold clamp(9px,1.25dvh,13px) var(--font); color: #e4c895 }
+.masthead h2 { margin: 5% 0 1%; font: 900 clamp(18px, min(3.5vw,4.3dvh),40px)/1.23 var(--font) }
 .masthead svg { display: block; width: 100%; stroke-width: 1.1; color: #e4c895 }
 #tabs { margin: 4% 6%; gap: 0; border-bottom: 1px solid #a99c7a }
 #tabs button { flex: 1; padding: 0; border-radius: 0; font-size: clamp(12px,1.9dvh,18px); min-height: 34px }
@@ -66,7 +66,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
 }
 #pins button::before {
   content: attr(data-index); color: white; background: var(--blue); width: 20px;
-  font: bold 12px/20px system-ui; border-radius: 50%;
+  font: bold 12px/20px var(--font); border-radius: 50%;
 }
 #pins button:hover { color: var(--red) }
 #pins button:hover::before { background: var(--red) }
@@ -77,7 +77,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
 #paper:focus { outline: none }
 #directory, #paper .mapHeading .close { display: none }
 .mapHeading, .leaf .close, #hint, .mapFooter { display: flex; align-items: center; height: 9%; min-height: 36px }
-#mapTitle { font: bold clamp(16px,3dvh,26px) serif }
+#mapTitle { font: bold clamp(16px,3dvh,26px) var(--font) }
 .leaf .close { align-self: flex-end; justify-content: center }
 .mapFooter { justify-content: flex-end; gap: clamp(8px, 2vw, 24px) }
 #shareView { padding: 0 4px; min-height: 36px; color: var(--red); background: transparent; white-space: nowrap }
@@ -87,7 +87,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   #shareView, #hint { font-size: 12px }
   .mapFooter { gap: 6px }
 }
-.north { font: bold 14px monospace }
+.north { font: bold 14px var(--font) }
 @media (max-width: 650px) and (orientation: portrait) {
   #atlas[open] { display: flex; align-items: center; justify-content: center }
   #paper {
@@ -115,7 +115,7 @@ body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
   #tabs button { min-height: 30px }
   #pins { margin: 0 5%; touch-action: pan-y }
   #pins button { font-size: 14px; gap: 4%; padding: 0; min-height: 32px }
-  #pins button::before { width: 16px; font: bold 11px/16px system-ui; flex-shrink: 0 }
+  #pins button::before { width: 16px; font: bold 11px/16px var(--font); flex-shrink: 0 }
   #spawn, #hint { font-size: 12px }
   #spawn { margin: 0 }
   #mapTitle { font-size: clamp(13px, 4vw, 17px); white-space: nowrap }

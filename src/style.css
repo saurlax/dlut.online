@@ -1,7 +1,8 @@
 @import "./atlas.css";
 @import "./settings.css";
 :root {
-  font: 14px system-ui, "Microsoft YaHei", sans-serif;
+  --font: "LXGW WenKai TC", system-ui, "Microsoft YaHei", sans-serif;
+  font: 14px var(--font);
   color: #182e36;
   --shadow: 0 1px 2px #101819, 0 0 5px #101819db, 0 1px 9px #101819ad;
   --author: #b9f4e2;
@@ -42,7 +43,7 @@ nav button {
 :root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none }
 nav kbd {
   display: grid; place-items: center; box-sizing: border-box; min-width: 24px; height: 22px;
-  border: 1.5px solid currentColor; border-radius: 5px; font: 700 13px/1 system-ui;
+  border: 1.5px solid currentColor; border-radius: 5px; font: 700 13px/1 var(--font);
   box-shadow: 0 1px 3px #0006, inset 0 0 4px #0004;
 }
 #chatButton kbd { font-size: 17px; padding: 0 4px }
@@ -62,9 +63,9 @@ nav button:active svg, #chatButton:active svg { transform: scale(.9) }
 dialog { border: 0; padding: 0; background: transparent }
 dialog::backdrop { background: transparent }
 h2 { margin: 0 }
-.close { font: 26px/1 system-ui; width: 36px; min-height: 36px; padding: 0 }
+.close { font: 26px/1 var(--font); width: 36px; min-height: 36px; padding: 0 }
 #recent, #conversation {
-  color: white; font: 600 16px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  color: white; font: 600 16px/1.5 var(--font);
   text-shadow: var(--shadow);
 }
 #recent { left: var(--edge); bottom: calc(var(--bottom) + 8px); width: min(440px, 100vw - 360px); pointer-events: none }

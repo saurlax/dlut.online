@@ -11,7 +11,7 @@
   color: var(--blue);
   background: #fffefa;
   box-shadow: 0 12px 48px #11273542;
-  font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  font: 15px/1.5 var(--font);
   font-variant-numeric: tabular-nums;
   scrollbar-width: thin;
   overscroll-behavior: contain;
@@ -30,7 +30,7 @@
   display: flex; align-items: center; justify-content: space-between;
 }
 #settings header { height: clamp(70px, 10vh, 92px); gap: 16px }
-#settings h2 { font: 900 32px/1 serif; flex: none }
+#settings h2 { font: 900 32px/1 var(--font); flex: none }
 #settings .skyline { width: min(58%, 220px); stroke-width: 1.35; margin-left: auto }
 .skyline circle { fill: var(--red); stroke: none }
 #settings .close { width: 42px; height: 42px; margin-right: -10px }
@@ -43,7 +43,7 @@
 #testQuality[aria-disabled=true] { opacity: .65; cursor: wait }
 #testQuality, #defaults { font-size: 14px }
 #levels { display: grid; grid-template-columns: repeat(3, 1fr); margin: 4px 0 12px }
-#levels button { height: var(--row); font: 700 22px serif; color: var(--muted); border-bottom: 1px solid var(--rule) }
+#levels button { height: var(--row); font: 700 22px var(--font); color: var(--muted); border-bottom: 1px solid var(--rule) }
 #levels button[aria-pressed=true] { color: var(--red); border-color: currentColor; box-shadow: inset 0 -2px }
 .budget {
   display: grid; grid-template-columns: 1fr auto; align-items: center;

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { canvasFont } from "../font";
 import type { Player } from "../network";
 
 function visitor(player: Player) {
@@ -31,15 +32,20 @@ function visitor(player: Player) {
   label.width = 384;
   label.height = 80;
   const ctx = label.getContext("2d")!;
-  ctx.font = "bold 48px system-ui";
+  const texture = new T.CanvasTexture(label);
+  ctx.font = canvasFont(48, player.name, paintLabel);
   ctx.textAlign = "center";
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#142128e6";
   ctx.lineWidth = 9;
-  ctx.strokeText(player.name, 192, 57);
   ctx.fillStyle = "white";
-  ctx.fillText(player.name, 192, 57);
-  const texture = new T.CanvasTexture(label);
+  function paintLabel() {
+    ctx.clearRect(0, 0, label.width, label.height);
+    ctx.strokeText(player.name, 192, 57);
+    ctx.fillText(player.name, 192, 57);
+    texture.needsUpdate = true;
+  }
+  paintLabel();
   texture.colorSpace = T.SRGBColorSpace;
   const tag = new T.Sprite(new T.SpriteMaterial({
     map: texture, sizeAttenuation: false, toneMapped: false, depthWrite: false,
