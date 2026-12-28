@@ -37,12 +37,12 @@ nav button {
   font-size: 16px; font-weight: 700; text-shadow: var(--shadow);
   padding: 0; color: white; touch-action: manipulation; pointer-events: auto;
 }
-#fullscreenButton {
+#settingsButton {
   position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 0;
   width: max-content;
 }
 :root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none }
-nav kbd {
+kbd {
   display: grid; place-items: center; box-sizing: border-box; min-width: 24px; height: 22px;
   border: 1.5px solid currentColor; border-radius: 5px; font: 700 13px/1 var(--font);
   box-shadow: 0 1px 3px #0006, inset 0 0 4px #0004;
@@ -54,7 +54,6 @@ nav svg {
   filter: drop-shadow(0 1px 1px #111b) drop-shadow(0 2px 4px #1116);
   transition: transform .14s ease;
 }
-#mapButton svg { rotate: -6deg }
 #chatButton svg { rotate: 5deg }
 nav button:hover { background: transparent }
 @media (hover: hover) {
@@ -107,7 +106,7 @@ form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
 #stick span { width: 38px; height: 38px; background: white; border-radius: 50% }
 @media (pointer: coarse) and (hover: none) {
   .touch-controls {
-    nav kbd { display: none }
+    kbd { display: none }
     nav { gap: 15px }
     nav button { font-size: 15px; gap: 5px }
     #stick { display: grid; place-items: center }
@@ -121,10 +120,10 @@ form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
   #recent { bottom: calc(var(--bottom) + 132px); width: 90vw }
 }
 @media (max-width: 460px) {
-  nav kbd { display: none }
+  kbd { display: none }
   nav { gap: 10px }
 }
 @media (max-width: 400px) {
-  #chatButton span, #mapButton span, #settingsButton span { display: none }
+  #chatButton span, #settingsButton span { display: none }
   nav button { min-width: 40px; justify-content: center }
 }

@@ -1,18 +1,26 @@
-#weather {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: var(--edge);
+#hud {
+  position: absolute; top: calc(16px + env(safe-area-inset-top)); left: var(--edge);
   color: white; text-shadow: var(--shadow); font-size: 12px; font-weight: 600;
   font-variant-numeric: tabular-nums; pointer-events: none; user-select: none;
 }
-body:has(dialog[open]) #weather { visibility: hidden }
-#weather .reading { position: relative; width: fit-content; display: flex; align-items: center; gap: 7px; height: 44px }
-#weather strong { white-space: pre; font-size: 16px }
-#weather svg {
-  width: 25px; stroke-width: 2;
+body:has(dialog[open]) #hud { visibility: hidden }
+#mapButton {
+  position: relative; display: block; width: clamp(100px, 19vmin, 148px); padding: 0;
+  border: 3px solid #fffefa; border-radius: 50%; background: #e1e9df;
+  box-shadow: 0 2px 10px #102e3959; pointer-events: auto;
+}
+#mapButton canvas { width: 100%; border-radius: 50% }
+#mapButton kbd { position: absolute; right: 3%; bottom: 3%; background: var(--blue); text-shadow: none }
+#mapButton:hover { border-color: var(--author) }
+#mode { font-size: 14px }
+#hud .reading { position: relative; width: fit-content; display: flex; align-items: center; height: 44px }
+#hud strong { white-space: pre; font-size: 16px }
+#adjust svg {
+  width: 18px; vertical-align: middle; stroke-width: 3;
   filter: drop-shadow(0 1px 1px #111b) drop-shadow(0 2px 4px #1116);
 }
 .reading:has(#adjust:not([hidden])) { padding-right: 24px }
 #adjust { position: absolute; inset: 0; pointer-events: auto; padding: 0; background: none; text-align: right }
-#adjust svg { width: 18px; vertical-align: middle; stroke-width: 3 }
 #adjust:hover svg { transform: translateY(2px) }
 #climate {
   --rule: #d4dcdf;
@@ -65,10 +73,12 @@ body:has(dialog[open]) #weather { visibility: hidden }
   #presets button { height: 66px }
 }
 @media (max-width: 380px) {
-  #weather strong { font-size: 14px }
-  #weather .reading > svg { display: none }
+  #hud strong { font-size: 14px }
 }
 @media (max-height: 460px) {
+  #hud { top: calc(6px + env(safe-area-inset-top)) }
+  #mapButton { width: clamp(60px, 23dvh, 100px) }
+  #hud .reading { height: 40px }
   #climate header { height: 48px }
   .clockRow { margin-top: 0 }
   .ticks { margin-bottom: 4px }

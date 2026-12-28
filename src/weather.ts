@@ -190,9 +190,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
     const time = clock.format(date);
     const selected = preset ? presets[preset] : undefined;
     const code = selected ? Number(selected.dataset.code) : weather?.weather_code;
-    const label = code === undefined ? undefined : descriptions[code];
-    const summary = selected ? label : weather ? `${label}  ${Math.round(weather.temperature_2m)}°C`
-      : loading ? "天气加载中" : "天气暂不可用";
+    const summary = code !== undefined ? descriptions[code] : loading ? "天气加载中" : "天气暂不可用";
     display.textContent = `${time}   ${summary}`;
     if (!multiplayer) {
       minutes.valueAsNumber = fixed ?? Math.floor((now - midnight) / 60000);
