@@ -11,7 +11,7 @@ export function controls(id: Campus, current: Catalog, actions: {
   multiplayer: boolean;
   pause: (paused: boolean) => void;
   viewpoint: () => Position & { yaw: number; pitch: number };
-  jump: (p: Position) => void;
+  jump: (p: Position, spawn: boolean) => void;
   chat: (text: string) => void;
 }) {
   const settings = element<HTMLDialogElement>("settings");
@@ -135,7 +135,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     }
   }
 
-  function choose(x: number, z: number) {
+  function choose(x: number, z: number, spawn = false) {
     if (!map || atlas.classList.contains("folding")) return;
     if (actions.multiplayer && !online) { hint.textContent = "连接恢复后可传送"; return; }
     if (x < 0 || z < 0 || x >= map.width || z >= map.height) { hint.textContent = "请选择校区范围内的地点"; return; }
@@ -153,14 +153,14 @@ export function controls(id: Campus, current: Catalog, actions: {
     }
     if (!target) { hint.textContent = "附近没有可通行地面"; return; }
     if (selected === id) {
-      actions.jump(target);
+      actions.jump(target, spawn);
       fold();
     } else {
       const params = destination(selected, target);
       void fold().then(() => { location.search = params.toString(); });
     }
   }
-  element("spawn").onclick = () => { if (map) choose(...map.spawn); };
+  element("spawn").onclick = () => { if (map) choose(...map.spawn, true); };
   function destination(campus: Campus, { x, z }: Position) {
     // Keep millimeter rounding inside the original walkable cell.
     const meters = (value: number) => String(Math.min(+value.toFixed(3), Math.floor(value) + 0.999));

@@ -49,7 +49,7 @@ function parameter(key: string) {
 const x = parameter("x"), z = parameter("z");
 if (x !== undefined && z !== undefined && ground.open(x, z)) arrival = { x, z };
 const view = firstPerson(camera, renderer.domElement,
-  (arrival && parameter("yaw")) ?? (id === "eda" ? Math.PI : 0), arrival && parameter("pitch"));
+  arrival && parameter("yaw"), arrival && parameter("pitch"));
 if (query.has("x") || query.has("z")) {
   for (const key of ["x", "z", "yaw", "pitch"]) query.delete(key);
   history.replaceState(null, "", "?" + query);
@@ -62,7 +62,8 @@ const ui = controls(id, map, {
   viewpoint() {
     return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
   },
-  jump(p) {
+  jump(p, spawn) {
+    if (spawn && id !== "panjin") view.faceNorth();
     if (!session) { Object.assign(position, p); return; }
     pendingJump = ++seq;
     session.jump(p, seq);

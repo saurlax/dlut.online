@@ -2,9 +2,10 @@ import * as T from "three";
 
 export type Motion = { x: number; z: number; yaw: number; run: boolean; ms: number };
 
+const defaultPitch = 0.12;
 const pitchLimit = 1.47;
 
-export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasElement, yaw: number, pitch = 0.12) {
+export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasElement, yaw = 0, pitch = defaultPitch) {
   camera.rotation.order = "YXZ";
   camera.rotation.y = T.MathUtils.euclideanModulo(yaw, 2 * Math.PI);
   camera.rotation.x = T.MathUtils.clamp(pitch, -pitchLimit, pitchLimit);
@@ -59,6 +60,7 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
   addEventListener("keydown", e => { if (enabled && !e.repeat) keys.add(e.code); });
   addEventListener("keyup", e => keys.delete(e.code));
   return {
+    faceNorth() { camera.rotation.set(defaultPitch, 0, 0); },
     pause(value: boolean) {
       enabled = !value;
       reset();
