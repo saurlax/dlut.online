@@ -124,8 +124,9 @@ def export_building(collection, anchor, output):
     return dict(file=medium.name, detail=near.name)
 
 
-def export(campus, output):
-    bpy.ops.wm.open_mainfile(filepath=str(ROOT / "campuses" / f"{campus}.blend"),
+def export(source, output):
+    campus = source.stem
+    bpy.ops.wm.open_mainfile(filepath=str(source),
                              load_ui=False, use_scripts=False)
     scene = bpy.context.scene
     if scene["campus"] != campus or bpy.data.libraries or any(
@@ -205,5 +206,5 @@ def export(campus, output):
 
 
 destination, *campuses = sys.argv[sys.argv.index("--") + 1:]
-for campus in campuses:
-    export(campus, Path(destination) / campus)
+for source in map(Path, campuses):
+    export(source, Path(destination) / source.stem)

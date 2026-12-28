@@ -34,7 +34,10 @@ function current(id: string, key: string) {
 }
 
 export async function prepareAssets() {
-  const source = (id: string) => "campuses/" + id + ".blend";
+  const source = (id: string) => {
+    const file = join("campuses", id + ".blend");
+    return existsSync(join("assets", file)) ? join("assets", file) : file;
+  };
   const archive = ids.some(id => !existsSync(source(id))) ? assetPackage() : undefined;
   const tools = fingerprint(["scripts/blender.py", "scripts/campus.ts", "scripts/walkable.ts", "node_modules/gltfpack/package.json"]);
   const spawnKey = fingerprint(["scripts/assets.ts"]);
@@ -58,7 +61,7 @@ export async function prepareAssets() {
     if (exportIds.length) {
       console.log("Exporting campuses:", exportIds.join(", "));
       const windows = "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe";
-      exportScenes(process.env.DO_BLENDER || (existsSync(windows) ? windows : "blender"), temp, exportIds);
+      exportScenes(process.env.DO_BLENDER || (existsSync(windows) ? windows : "blender"), temp, exportIds.map(source));
     }
     for (const [id, key] of keys) {
       placeSpawn(join(temp, id), id);

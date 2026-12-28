@@ -4,14 +4,14 @@ import { unzipSync } from "fflate";
 import { dirname, join } from "node:path";
 
 export function assetPackage() {
-  const local = ".local/campuses.zip";
+  const local = existsSync("assets/campuses.zip") ? "assets/campuses.zip" : ".local/campuses.zip";
   if (existsSync(local)) {
     const bytes = readFileSync(local);
     return { hash: createHash("sha256").update(bytes).digest("hex"), load: async () => bytes };
   }
   const { version, sha256 } = JSON.parse(readFileSync("assets.json", "utf8"));
   if (!version && !sha256) {
-    throw new Error("No published campus assets. Provide the missing .blend files or .local/campuses.zip. See spec/campus.md.");
+    throw new Error("No published campus assets. Provide the missing .blend files or assets/campuses.zip. See spec/campus.md.");
   }
   if (typeof version !== "string" || !/^[\w.-]+$/.test(version) ||
       typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256)) {

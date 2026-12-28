@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { Building, Catalog, Plant } from "../src/world/catalog.ts";
 import { blockedCells } from "./walkable.ts";
 
@@ -40,8 +40,11 @@ function buildCampus(directory: string, id: string) {
   unlinkSync(join(directory, "scene.json"));
 }
 
-export function exportScenes(blender: string, temp: string, ids: string[]) {
+export function exportScenes(blender: string, temp: string, sources: string[]) {
   execFileSync(blender, ["-b", "--factory-startup", "-Y", "--python-exit-code", "1",
-    "-P", resolve("scripts/blender.py"), "--", temp, ...ids], { stdio: "inherit" });
-  for (const id of ids) buildCampus(join(temp, id), id);
+    "-P", resolve("scripts/blender.py"), "--", temp, ...sources.map(file => resolve(file))], { stdio: "inherit" });
+  for (const source of sources) {
+    const id = basename(source, ".blend");
+    buildCampus(join(temp, id), id);
+  }
 }

@@ -11,6 +11,6 @@ for (const name of globSync("campuses/**/*.*", { cwd: root }).sort()) {
   files[name.replaceAll("\\", "/")] = readFileSync(join(root, name));
 }
 const archive = zipSync(files, { level: 1, mtime: new Date(2000, 0, 1) });
-mkdirSync(".local", { recursive: true });
-writeFileSync(".local/campuses.zip", archive);
-console.log(".local/campuses.zip SHA-256", createHash("sha256").update(archive).digest("hex"));
+mkdirSync("assets", { recursive: true });
+writeFileSync("assets/campuses.zip", archive);
+console.log("assets/campuses.zip SHA-256", createHash("sha256").update(archive).digest("hex"));
