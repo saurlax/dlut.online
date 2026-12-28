@@ -41,3 +41,11 @@
 ## 其他游客
 
 [游客模型](../src/world/visitors.ts)由三维几何体构成，衣服颜色由游客编号决定。移动时摆动四肢，头顶昵称采用白字深色描边，从 24 米到 32 米逐渐淡出。传送后直接切换到目标位置，玩家离开快照范围后释放模型和名牌。
+
+## 角色试衣间示例
+
+在仓库根目录使用 Blender 5.1 执行 `blender -b --factory-startup --python-exit-code 1 -P examples/character/build.py`。[生成脚本](../examples/character/build.py)从空场景构造原创半身角色，输出同目录的 `studio.blend` 和 `studio.glb`。重新运行会覆盖这两个文件，手动编辑前请另存副本。
+
+运行 `pnpm exec vite --mode client --host 127.0.0.1`，在终端显示的地址下打开 [`/examples/character/`](../examples/character/index.html)。开发预览独立于校园资源与联机服务。正式站点沿用原有游客模型。
+
+拖动旋转，滚轮或双指缩放。面容和体型滑块控制形态键，肩宽和躯干宽度同步作用于内搭、外套及饰边。穿搭页可以切换外套、选择当前外层的颜色和开关耳坠。恢复默认或刷新页面会丢弃本次调整。

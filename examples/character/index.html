@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>角色试衣间 · DLUT Online</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <main>
+    <canvas aria-label="角色预览，拖动旋转，滚轮或双指缩放"></canvas>
+    <p role="status">正在载入角色…</p>
+    <div class="views" role="group" aria-label="取景">
+      <button aria-pressed="true">特写</button>
+      <button aria-pressed="false">胸像</button>
+      <button aria-pressed="false">半身</button>
+    </div>
+  </main>
+  <form autocomplete="off">
+    <fieldset disabled>
+      <header><h1>沈澈</h1><button type="reset">恢复默认</button></header>
+      <div class="tabs" role="group" aria-label="调整部位">
+        <button type="button" aria-pressed="true">面容</button>
+        <button type="button" aria-pressed="false">体型</button>
+        <button type="button" aria-pressed="false">穿搭</button>
+      </div>
+      <section aria-label="面容"></section>
+      <section aria-label="体型" hidden></section>
+      <section aria-label="穿搭" hidden>
+        <h2>服装</h2>
+        <div class="options">
+          <label><input type="radio" name="outfit" value="jacket" checked>立领外套</label>
+          <label><input type="radio" name="outfit" value="shirt">高领内搭</label>
+        </div>
+        <h2>面料颜色</h2>
+        <div class="colors"></div>
+        <h2>耳饰</h2>
+        <div class="options">
+          <label><input type="radio" name="jewel" value="on" checked>晶坠</label>
+          <label><input type="radio" name="jewel" value="off">无</label>
+        </div>
+      </section>
+    </fieldset>
+  </form>
+  <script type="module" src="./studio.ts"></script>
+</body>
+</html>

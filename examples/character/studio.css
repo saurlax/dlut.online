@@ -1,0 +1,50 @@
+:root {
+  font: 15px system-ui, "Microsoft YaHei", sans-serif;
+  color: #182e36;
+  --accent: #087a74;
+  --soft: #ebf5f4;
+}
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 1fr clamp(340px, 30vw, 440px) }
+main { position: relative; min-width: 0; min-height: 0; background: radial-gradient(ellipse at 45% 42%, #fffdf8, #d8e3e6) }
+canvas { position: absolute; width: 100%; height: 100%; touch-action: none; cursor: grab }
+canvas:active { cursor: grabbing }
+p { position: absolute; inset: 40% 10% auto; text-align: center }
+form { padding: clamp(24px, 3vw, 48px); overflow: auto }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+header, .views, .tabs, .options, .colors { display: flex; align-items: center }
+header { justify-content: space-between }
+h1 { margin: 0; font-size: 26px }
+h2 { margin: 24px 0 12px; font-size: 15px }
+button { border: 0; font: inherit; color: inherit; background: none; cursor: pointer; min-height: 40px }
+button:hover, header button { color: var(--accent) }
+header button { font-size: 14px }
+.views {
+  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+  padding: 4px; border-radius: 32px; background: #fffe; box-shadow: 0 3px 18px #1a3e4815;
+}
+.views button { width: 72px; border-radius: 24px; font-size: 14px }
+.views [aria-pressed=true] { background: #203c45; color: white }
+.tabs { margin: 28px 0; border-bottom: 1px solid #dce5e7 }
+.tabs button { flex: 1; border-bottom: 2px solid transparent; padding-bottom: 8px }
+.tabs [aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 600 }
+section label { display: block }
+output { float: right; color: #587078; font-variant-numeric: tabular-nums }
+input[type=range] { display: block; width: 100%; margin: 6px 0 16px; height: 24px; accent-color: var(--accent); cursor: pointer }
+.options, .colors { gap: 10px; flex-wrap: wrap }
+.options label { flex: 1; line-height: 40px; text-align: center; border-radius: 8px; background: #f3f5f6; cursor: pointer }
+.options label:has(:checked) { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1px }
+.options input { position: absolute; opacity: 0 }
+.options label:has(:focus-visible), button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.colors input {
+  appearance: none; width: 34px; height: 34px; margin: 3px; border-radius: 50%; cursor: pointer;
+  border: 1px solid #182e361c;
+}
+.colors :checked { box-shadow: 0 0 0 3px white, 0 0 0 5px var(--accent) }
+@media (max-width: 720px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 55% 45% }
+  form { padding: 12px 22px 24px }
+  h1 { font-size: 21px }
+  .tabs { margin: 6px 0 16px }
+  .views { bottom: 10px }
+  input[type=range] { margin: 2px 0 10px }
+}
