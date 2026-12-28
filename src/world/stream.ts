@@ -184,7 +184,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
   }
 
   let last = -Infinity;
-  return (camera: T.PerspectiveCamera, now: number) => {
+  return (camera: T.PerspectiveCamera, now: number, range: number) => {
     if (now - last < 120) return;
     last = now;
     camera.updateMatrixWorld();
@@ -193,6 +193,10 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     for (const region of regions) {
       const { base, near, bounds, shell } = region;
       const distance = bounds.distanceToPoint(camera.position);
+      if (base?.group instanceof Grove && (distance < 40 || base.group.hasDetail)) {
+        if (distance >= 40) base.group.hasDetail = false;
+        for (const update of base.group.updates) if (update(camera.position, range)) shadows.needsUpdate = true;
+      }
       const visible = frustum.intersectsSphere(bounds);
       const enter = visible ? 360 : 110;
       const leave = visible ? 460 : 240;

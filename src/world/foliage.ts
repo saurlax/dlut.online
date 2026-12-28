@@ -1,16 +1,19 @@
-import { breeze, noise, snowCover } from "./atmosphere";
+import { breeze, noise, snowCover, wetness } from "./atmosphere";
 import * as T from "three/webgpu";
 
-import { diffuseColor, mix, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture as sample, time, uv, vec2, vec3 } from "three/tsl";
+import { uniform, diffuseColor, mix, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture as sample, time, uv, vec2, vec3 } from "three/tsl";
+
+export const canopyLight = uniform(0);
 
 // Apply after Three multiplies the per-instance leaf tint, before lighting.
 export function frost<M extends T.MeshLambertNodeMaterial | T.MeshStandardNodeMaterial>(material: M,
-  surface: "spray" | "solid" = "solid") {
+  surface: "spray" | "blade" | "solid" = "solid") {
   const n = normalWorldGeometry;
   const p = positionWorld.xz.add(positionWorld.y.mul(vec2(0.37, 0.64)));
   const clumps = sample(noise, p.div(3.2)).r.mul(0.34).add(sample(noise, p.div(0.68)).b.mul(0.16));
   // Sprays are two-sided crossed cards. Keep the underside green and load their upper tips.
-  const facing = surface === "spray" ? uv().y.mul(0.58).add(n.y.abs().mul(0.24)) : n.y.max(0).mul(0.8);
+  const facing = surface === "blade" ? uv().x.mul(0.34).add(n.y.abs().mul(0.43)) :
+    surface === "spray" ? uv().y.mul(0.58).add(n.y.abs().mul(0.24)) : n.y.max(0).mul(0.8);
   const windward = n.xz.dot(breeze).clamp(-9, 9).mul(0.008);
   const exposure = facing.add(clumps).sub(windward);
   const amount = smoothstep(1.05, 1.34, exposure.add(snowCover.mul(0.86)))
@@ -79,7 +82,8 @@ export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
     }
   }
   const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
+  // The painted grayscale is a linear multiplier for the instance tint.
+  texture.colorSpace = T.NoColorSpace;
   texture.anisotropy = 4;
   const material = new T.MeshLambertNodeMaterial({ map: texture, side: T.DoubleSide, alphaTest: 0.36 });
   const phase = positionLocal.xz.dot(vec2(0.6, 0.23)).add(time.mul(1.7));
@@ -87,5 +91,22 @@ export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
   const sway = phase.sin().mul(0.028).add(phase.mul(2.7).sin().mul(0.012));
   const bend = breeze.mul(tip.mul(tip)).mul(sway.add(0.044)).mul(0.18);
   material.positionNode = positionLocal.add(vec3(bend.x, 0, bend.y));
+  material.emissiveNode = diffuseColor.rgb.mul(0.16).mul(canopyLight).mul(snowCover.oneMinus());
   return frost(material, "spray");
+}
+
+// Separate short leaf flutter from the slower, shared branch movement.
+export function blades() {
+  const material = new T.MeshStandardNodeMaterial({ vertexColors: true, side: T.DoubleSide });
+  const phase = positionLocal.xz.dot(vec2(0.6, 0.23)).add(time.mul(1.7));
+  const flutter = positionLocal.y.mul(14).add(phase.mul(4)).sin().mul(0.0018);
+  const flex = uv().y;
+  const load = snowCover.mul(0.075).add(wetness.mul(0.014));
+  const sway = phase.sin().mul(0.005).add(0.009).add(flutter).mul(load.mul(-5).add(1));
+  const bend = breeze.mul(flex.pow(2)).mul(sway);
+  material.positionNode = positionLocal.add(vec3(bend.x, flex.mul(load).negate(), bend.y));
+  material.roughnessNode = wetness.mul(-0.43).add(0.81);
+  // Thin foliage transmits some skylight even when the visible face is in shadow.
+  material.emissiveNode = diffuseColor.rgb.mul(0.045).mul(canopyLight).mul(snowCover.oneMinus());
+  return frost(material, "blade");
 }

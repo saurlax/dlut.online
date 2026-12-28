@@ -148,7 +148,7 @@ renderer.setAnimationLoop(now => {
   const predicted = { ...position };
   if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
   camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
-  stream(camera, now);
+  stream(camera, now, quality.preset.volume ? 26 : quality.preset.grass ? 12 : 0);
   people?.update(camera, now, dt / 1000, viewHeight);
   ui.updateMinimap();
   render(camera.position, dt / 1000);
