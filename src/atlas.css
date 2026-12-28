@@ -6,7 +6,7 @@
 }
 #atlas[open] { display: grid; place-items: center }
 #atlas::backdrop { background: #1f262930; backdrop-filter: blur(3px) }
-body:has(dialog[open]) :is(nav, #stick, #recent) { visibility: hidden }
+body:has(dialog[open]) :is(nav, #stick, #jumpButton, #recent) { visibility: hidden }
 #paper {
   width: min(92vw, var(--view-height) * 1.19, 1050px); aspect-ratio: 1.4; pointer-events: none;
   display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
