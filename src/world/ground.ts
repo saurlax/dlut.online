@@ -1,3 +1,4 @@
+import { roadEdges } from "./roads";
 import * as T from "three";
 import { Water } from "three/addons/objects/Water.js";
 import type { Streetlights } from "./lighting";
@@ -63,14 +64,7 @@ function groundMap(map: Catalog) {
     const z = Math.floor(cell / columns) * 64;
     return new T.Box3(new T.Vector3(x, -1, z), new T.Vector3(x + 64, 0, z + 64));
   });
-  // Smooth the meter-grid staircase along diagonal asphalt edges. Paths keep their width.
-  const source = finish.slice();
-  for (let i = width + 1; i < source.length - width - 1; i++) {
-    if (source[i] === 255 || i % width === 0 || i % width === width - 1) continue;
-    const cross = source[i - 1] + source[i + 1] + source[i - width] + source[i + width];
-    const corners = source[i - width - 1] + source[i - width + 1] + source[i + width - 1] + source[i + width + 1];
-    if (cross + corners < 1024) finish[i] = (source[i] * 4 + cross * 2 + corners) / 16;
-  }
+  roadEdges(finish, width, lawn);
   const surfaces = new T.DataTexture(finish, width, height, T.RedFormat);
   surfaces.flipY = true;
   surfaces.generateMipmaps = true;
