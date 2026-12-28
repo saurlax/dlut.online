@@ -3,6 +3,8 @@ import { cameraPosition, getViewPosition, uv, mix, positionWorld, smoothstep, te
 import type { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import type { SkyState } from "../weather";
 
+export const snowCover = uniform(0);
+export const lakeFreeze = uniform(0);
 export const breeze = uniform(new T.Vector2());
 export const wetness = uniform(0);
 export const rainfall = uniform(0);

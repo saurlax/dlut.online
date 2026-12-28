@@ -6,6 +6,7 @@ import { read, type Building, type Catalog, type Plant } from "./catalog";
 import type { Streetlights } from "./lighting";
 import { density, mist } from "./atmosphere";
 import { pavement, terraceGrass } from "./ground";
+import { frost } from "./foliage";
 import { Grove, trees } from "./trees";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -33,7 +34,8 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       node.geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(count * 2), 2));
     }
     const paved = /^(Road · |EPDM granules|Ivory edge|Graphite asphalt|Center line|Plaza granite|Granite inlay|Coral walkway)/.test(node.material.name);
-    if (horizon || paved || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
+    const hedge = /^(Topiary|Hedge tips|Barberry)/.test(node.material.name);
+    if (horizon || hedge || paved || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
       const material = new T.MeshStandardNodeMaterial();
       T.MeshStandardMaterial.prototype.copy.call(material, node.material);
       node.material = material;
@@ -66,6 +68,7 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       material.roughnessNode = mix(materialRoughness, 0.27, pane);
       material.metalnessNode = mix(materialMetalness, 0.56, pane);
     }
+    if (hedge) frost(node.material);
     if (paved) pavement(node.material);
     lights?.(node.material);
   });

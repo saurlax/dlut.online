@@ -1,9 +1,9 @@
-import * as T from "three";
+import * as T from "three/webgpu";
 import type { Plant } from "./catalog";
-import { foliage } from "./foliage";
+import { foliage, frost } from "./foliage";
 
 const plane = new T.PlaneGeometry();
-const bark = new T.MeshLambertMaterial({ color: 0x735340 });
+const bark = frost(new T.MeshLambertNodeMaterial({ color: 0x735340 }));
 const trunk = new T.CylinderGeometry(0.38, 1, 1, 7);
 const rock = new T.IcosahedronGeometry(0.5, 1);
 const points = rock.attributes.position;
@@ -12,7 +12,7 @@ for (let i = 0; i < points.count; i++) {
   p.multiplyScalar(1 + 0.14 * Math.sin(p.x * 17 + p.y * 7 + p.z * 11));
   points.setXYZ(i, p.x, Math.min(p.y, 0.38), p.z);
 }
-const granite = new T.MeshStandardMaterial({ flatShading: true });
+const granite = frost(new T.MeshStandardNodeMaterial({ flatShading: true }));
 const leaf = foliage("leaf");
 const willow = foliage("willow");
 const needle = foliage("needle");

@@ -33,7 +33,14 @@ type astronomy struct {
 	Phase   []*float64 `json:"moon_phase"`
 }
 
+type temperatures struct {
+	Time   []int64    `json:"time"`
+	Values []*float64 `json:"temperature_2m"`
+}
+
 type conditions struct {
+	Hourly *temperatures `json:"hourly,omitempty"`
+
 	Interval                      int         `json:"interval,omitempty"`
 	WindGusts10m                  *float64    `json:"wind_gusts_10m,omitempty"`
 	Visibility                    *float64    `json:"visibility,omitempty"`
@@ -102,6 +109,7 @@ func (c *weatherCache) fetch() *conditions {
 	var data struct {
 		Current conditions
 		Daily   *astronomy
+		Hourly  *temperatures
 	}
 	var air struct{ Current *airQuality }
 	var group sync.WaitGroup
@@ -132,6 +140,7 @@ func (c *weatherCache) fetch() *conditions {
 		w.SnowDepth = nil
 	}
 	w.Daily = data.Daily
+	w.Hourly = data.Hourly
 	if a := air.Current; a != nil && a.Time >= w.Time-3600 && a.Time <= w.Time+900 {
 		w.Air = a
 	}
@@ -164,13 +173,13 @@ func (c *weatherCache) serve(r *core.RequestEvent) error {
 }
 
 func newWeather(loc location) *weatherCache {
-	var fields struct{ Current, Daily, Air string }
+	var fields struct{ Current, Daily, Air, History string }
 	if err := json.Unmarshal(weatherFields, &fields); err != nil {
 		panic(err)
 	}
 	query := fmt.Sprintf("?latitude=%g&longitude=%g&timeformat=unixtime&current=", loc.Latitude, loc.Longitude)
 	return &weatherCache{
-		url:    "https://api.open-meteo.com/v1/forecast" + query + fields.Current + "&wind_speed_unit=ms&timezone=Asia/Shanghai&forecast_days=1&daily=" + fields.Daily,
+		url:    "https://api.open-meteo.com/v1/forecast" + query + fields.Current + "&wind_speed_unit=ms&timezone=Asia/Shanghai&forecast_days=1&daily=" + fields.Daily + "&" + fields.History,
 		airURL: "https://air-quality-api.open-meteo.com/v1/air-quality" + query + fields.Air,
 	}
 }

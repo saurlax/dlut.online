@@ -5,6 +5,7 @@ type Wind = { x: number; z: number };
 type Weather = {
   time: number; interval?: number; temperature_2m: number; weather_code: number; cloud_cover: number;
   air?: { time: number; pm2_5?: number; aerosol_optical_depth?: number; dust?: number };
+  hourly?: { time: number[]; temperature_2m: (number | null)[] };
   daily?: { sunrise: number[]; sunset: number[]; moon_phase: number[] };
 } & Partial<Record<
   | "wind_speed_10m" | "wind_direction_10m" | "snow_depth"
@@ -54,6 +55,27 @@ function solarPosition(date: Date, latitude: number, longitude: number, orbit = 
     y: Math.sin(lat) * Math.sin(declination) + Math.cos(lat) * equator,
     z: Math.sin(lat) * equator - Math.cos(lat) * Math.sin(declination),
   };
+}
+
+// Visual freeze/thaw index in degree-days. Integrate in order so a warm
+// spell can melt existing ice but cannot store heat before the first freeze.
+function lakeIce(weather?: Weather) {
+  if (!weather?.hourly) return 0;
+  const { time, temperature_2m: readings } = weather.hourly;
+  if (!Array.isArray(time) || !Array.isArray(readings) || time.length !== readings.length) return 0;
+  const end = Math.floor(weather.time / 3600) * 3600;
+  let cold = 0, valid = 0;
+  for (let i = 1; i < time.length; i++) {
+    if (!Number.isInteger(time[i]) || time[i] <= time[i - 1]) return 0;
+    if (time[i] <= end - 96 * 3600 || time[i] > end || time[i] !== time[i - 1] + 3600) continue;
+    const start = readings[i - 1], finish = readings[i];
+    if (typeof start !== "number" || typeof finish !== "number" ||
+        !Number.isFinite(start + finish) || Math.abs(start) > 70 || Math.abs(finish) > 70) continue;
+    const mean = (start + finish) / 2;
+    cold = Math.max(0, cold - mean * (mean > 0 ? 1.8 : 1) / 24);
+    valid++;
+  }
+  return valid >= 72 ? clamp((cold - 3) / 30) : 0;
 }
 
 export type SkyState = ReturnType<typeof atmosphere>;
@@ -110,6 +132,7 @@ function atmosphere(date: Date, latitude: number, longitude: number, weather: We
   return {
     sun, moon, phase, twilight, clouds, layers, currents, wind, rain, snow, haze, extinction, moisture,
     gust: speed > 0 ? Math.max(0, gust - speed) : 0,
+    ice: selected && snowy ? 1 : lakeIce(weather),
     snowDepth: Math.max(reading(weather?.snow_depth), selected && snowy ? 0.055 : 0),
     wetness: clamp(rain * 1.65 + dew * humidity * 0.24 + moisture * ice * 0.16),
     direct: clamp(direct / 850), diffuse: clamp(diffuse / 330), flux: clamp(flux / 1000),
@@ -123,7 +146,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
   const { latitude, longitude } = locations[id];
   const query = `?latitude=${latitude}&longitude=${longitude}&timeformat=unixtime&current=`;
   const url = multiplayer ? `/api/game/${id}/weather` :
-    `https://api.open-meteo.com/v1/forecast${query}${fields.current}&wind_speed_unit=ms&timezone=Asia/Shanghai&forecast_days=1&daily=${fields.daily}`;
+    `https://api.open-meteo.com/v1/forecast${query}${fields.current}&wind_speed_unit=ms&timezone=Asia/Shanghai&forecast_days=1&daily=${fields.daily}&${fields.history}`;
   const airURL = `https://air-quality-api.open-meteo.com/v1/air-quality${query}${fields.air}`;
   const clock = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const display = document.querySelector("#conditions")!;
@@ -200,6 +223,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
           !Number.isInteger(w.weather_code) || !descriptions[w.weather_code]) return;
       if (!multiplayer) {
         w.daily = data.daily;
+        w.hourly = data.hourly;
         if (Number.isInteger(air?.time) && air.time >= w.time - 3600 && air.time <= w.time + 900) w.air = air;
       }
       weather = w;

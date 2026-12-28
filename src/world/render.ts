@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { breeze, dampSoil, density, mist, rainfall, skyLayers, wetness } from "./atmosphere";
+import { lakeFreeze, snowCover, breeze, dampSoil, density, mist, rainfall, skyLayers, wetness } from "./atmosphere";
 import { time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
@@ -10,7 +10,7 @@ import { pixelRatio, type Preset } from "../quality";
 import type { SkyState } from "../weather";
 import type { Catalog } from "./catalog";
 import { streetlights } from "./lighting";
-import { landscape, snowCover } from "./ground";
+import { landscape } from "./ground";
 
 export async function createView(map: Catalog) {
   const renderer = new T.WebGPURenderer({ powerPreference: "high-performance" });
@@ -95,6 +95,7 @@ export async function createView(map: Catalog) {
     lampStrength.value = 1 - T.MathUtils.smoothstep(twilight, 0.24, 0.75);
     strength.value = 0.028 + lampStrength.value * 0.077;
     threshold.value = 1 + twilight * 1.2;
+    lakeFreeze.value = state.ice;
     snowCover.value = Math.min(1, state.snowDepth / 0.08);
     wetness.value = state.wetness;
     dampSoil.value = state.moisture;

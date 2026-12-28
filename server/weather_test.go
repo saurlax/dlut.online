@@ -107,7 +107,7 @@ func TestCampusAtmosphere(t *testing.T) {
 					fmt.Fprint(w, tc.air)
 					return
 				}
-				fmt.Fprint(w, `{"current":{"time":1800000000,"interval":900,"temperature_2m":0,"weather_code":61,"cloud_cover":82,"cloud_cover_low":55,"wind_gusts_10m":12,"rain":0.45,"snowfall":0.1,"visibility":1350,"direct_normal_irradiance_instant":0},"daily":{"moon_phase":[0.7]}}`)
+				fmt.Fprint(w, `{"current":{"time":1800000000,"interval":900,"temperature_2m":0,"weather_code":61,"cloud_cover":82,"cloud_cover_low":55,"wind_gusts_10m":12,"rain":0.45,"snowfall":0.1,"visibility":1350,"direct_normal_irradiance_instant":0},"daily":{"moon_phase":[0.7]},"hourly":{"time":[1799992800,1799996400,1800000000],"temperature_2m":[-3,null,0]}}`)
 			}))
 			defer upstream.Close()
 			c := weatherCache{url: upstream.URL, airURL: upstream.URL + "/air"}
@@ -119,6 +119,10 @@ func TestCampusAtmosphere(t *testing.T) {
 						w.DirectNormalIrradianceInstant == nil || *w.DirectNormalIrradianceInstant != 0 || w.Daily == nil || len(w.Daily.Phase) != 1 || w.Daily.Phase[0] == nil || *w.Daily.Phase[0] != 0.7 {
 						t.Error("missing weather or lunar phase")
 						return
+					}
+					if w.Hourly == nil || len(w.Hourly.Time) != 3 || len(w.Hourly.Values) != 3 ||
+						w.Hourly.Time[2] != now.Unix() || w.Hourly.Values[1] != nil || w.Hourly.Values[2] == nil || *w.Hourly.Values[2] != 0 {
+						t.Error("lost hourly temperature alignment or zero reading")
 					}
 					if (w.Air != nil) != tc.valid || tc.valid && (w.Air.PM == nil || *w.Air.PM != 12) {
 						t.Error("incorrect air quality")

@@ -1,7 +1,8 @@
 import * as T from "three/webgpu";
 import { WaterMesh } from "three/addons/objects/WaterMesh.js";
-import { breeze, dampSoil, noise, rainfall, wetness } from "./atmosphere";
-import { materialColor, materialMetalness, materialRoughness, normalWorld, positionView, time, vec2, uniform, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
+import { winterLake } from "./ice";
+import { lakeFreeze, snowCover, breeze, dampSoil, noise, rainfall, wetness } from "./atmosphere";
+import { materialColor, materialMetalness, materialRoughness, normalWorld, positionView, time, vec2, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
 import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
@@ -89,7 +90,6 @@ function surfaceDetail() {
   return tile;
 }
 
-export const snowCover = uniform(0);
 const tile = surfaceDetail();
 function grain(grass: T.Node<"float">) {
   const p = positionWorld.xz;
@@ -177,12 +177,14 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   lake.position.copy(land.position);
   lake.position.y = -0.16;
   const rings = ripplesAt(1.3).mul(smoothstep(6, 28, positionView.length()).oneMinus());
-  lake.material.colorNode = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45)).add(rings.mul(0.19));
+  const water = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45));
+  lake.material.colorNode = winterLake(texture, water, rings);
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
   return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean) => {
-    lake.distortionScale.value = 0.24 + Math.min(1.6, breeze.value.length() * 0.1) + rainfall.value * 0.75;
+    lake.distortionScale.value = (0.24 + Math.min(1.6, breeze.value.length() * 0.1) + rainfall.value * 0.75)
+      * (1 - lakeFreeze.value ** 3);
     lake.sunColor.value.set(night ? 0x455e8d : 0xffe2a0);
     lake.waterColor.value.set(night ? 0x11263b : 0x327e78);
     updateGrass(camera.position, renderer, grass, night);
