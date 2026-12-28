@@ -1,6 +1,6 @@
 # DLUT Online
 
-[![CI](https://github.com/saurlax/dlut-online/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/saurlax/dlut-online/actions/workflows/build.yml)
+[![CI](https://github.com/saurlax/dlut.online/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/saurlax/dlut.online/actions/workflows/build.yml)
 [![Documentation](https://img.shields.io/badge/docs-spec-blue)](spec/README.md)
 
 DLUT Online 是一款在浏览器中游览大连理工大学的第一人称漫游游戏。从开发区校区的图书馆出发，你可以沿湖岸散步，也可以打开地图，直接到凌水或盘锦和朋友碰面。
