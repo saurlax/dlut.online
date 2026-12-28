@@ -56,13 +56,13 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
   const inverseProjection = uniform(camera.projectionMatrixInverse);
   const viewToWorld = uniform(camera.matrixWorld);
   let volume: ReturnType<typeof volumes> | undefined;
-  let high = false, dirty = true;
-  let volumeSky: T.Node<"vec4"> | undefined;
+  const decks = new Map<boolean, ReturnType<typeof volumes>>();
+  let dirty = true;
   // Integrate the denser ground layer separately after reflections. A shared depth
   // reconstruction keeps the extra noise lookup out of every transparent fragment.
   function groundFog(color: T.Node<"vec3">, depth: T.Node<"float">) {
     const view = getViewPosition(uv(), depth, inverseProjection);
-    if (high && volume) {
+    if (volume) {
       const segment = viewToWorld.mul(vec4(view, 0)).xyz;
       const veiled = volume.fog(color, viewToWorld.mul(vec4(0, 0, 0, 1)).xyz, segment, density, mist);
       return depth.lessThan(1).select(veiled, color);
@@ -86,7 +86,8 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
   const volumetric = uniform(0);
   const atlas = texture(noise.clone(), cloudUV(positionWorld.sub(anchor), sky.sunPosition));
   const shadow = mix(flatShadow, atlas.a, volumetric.mul(smoothstep(0.045, 0.18, sky.sunPosition.y)));
-  Object.assign(light, { colorNode: irradiance.mul(shadow.mul(-0.48).add(1)) });
+  const colorNode = irradiance.mul(shadow.mul(-0.48).add(1));
+  Object.assign(light, { colorNode });
   const altitude = ray.y.max(0);
   const horizon = smoothstep(0, 0.22, altitude);
   const disc = ray.sub(moon).div(0.014);
@@ -125,17 +126,17 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
   sky.material.colorNode = flat;
   sky.cloudCoverage.value = 0;
   return {
-    groundFog,
-    quality(enabled: boolean) {
-      if (enabled === high) return;
-      high = enabled;
-      volumetric.value = high ? 1 : 0;
+    groundFog, colorNode,
+    quality(enabled: boolean, ultra: boolean) {
+      const next = enabled ? decks.get(ultra) ?? volumes(layers, sky.sunPosition, day, cloudTint, convection, anchor, ultra) : undefined;
+      if (next === volume) return;
+      volume = next;
+      volumetric.value = volume ? 1 : 0;
       dirty = true;
-      if (high) {
-        volume ??= volumes(layers, sky.sunPosition, day, cloudTint, convection, anchor);
+      if (volume) {
+        decks.set(ultra, volume);
         atlas.value = volume.atlas;
-        volumeSky ??= vec4(mix(volume.sky(upper, ray, eye), mist, wash), 1);
-        sky.material.colorNode = volumeSky;
+        sky.material.colorNode = vec4(mix(volume.sky(upper, ray, eye), mist, wash), 1);
       } else {
         sky.material.colorNode = flat;
       }
@@ -159,7 +160,7 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
         offset.value.x -= wind.x * step;
         offset.value.y -= wind.z * step;
       });
-      if (high && volume) {
+      if (volume) {
         const drifting = state.currents.some(({ x, z }, i) => i < 2 && state.layers[i] > 0 && (x !== 0 || z !== 0));
         if (dirty || drifting) volume.update(renderer, dt, dirty);
       }

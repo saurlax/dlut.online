@@ -58,6 +58,7 @@ function detail(group: Grove, far: T.InstancedMesh, geometry: T.BufferGeometry) 
       original = original.slice();
       colors = colors.slice();
       near = new T.InstancedMesh(geometry, closeMaterial, flags.length);
+      near.layers.enable(1);
       near.castShadow = near.receiveShadow = true;
       group.add(near);
     }
@@ -165,6 +166,7 @@ export function trees(plants: Plant[], seed: number) {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, color);
     });
+    mesh.layers.enable(1);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     const shape = detailed.get(material);

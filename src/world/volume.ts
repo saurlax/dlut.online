@@ -45,7 +45,10 @@ export function cloudUV(offset: Vector, sun: Vector) {
   return dir.xz.div(dir.y.max(0).add(1)).mul(0.5).add(0.5);
 }
 
-export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<"color">, convection: Scalar, anchor: Vector) {
+export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<"color">, convection: Scalar, anchor: Vector, ultra: boolean) {
+  const size = ultra ? 2048 : 768;
+  const steps = ultra ? 96 : 22;
+  const fogSteps = ultra ? 48 : 10;
   const field = densityField();
   const sample = (p: Vector) => texture3D(field, p, float(0)).r;
   const low = layers[0], mid = layers[1];
@@ -54,7 +57,7 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
   const wind = vec3(shift.x, 0, shift.y);
 
   // Stereographic hemisphere, shared by the camera and the lake reflection.
-  const target = new T.RenderTarget(768, 768, { type: T.HalfFloatType, depthBuffer: false });
+  const target = new T.RenderTarget(size, size, { type: T.HalfFloatType, depthBuffer: false });
   const material = new T.NodeMaterial();
   material.fragmentNode = Fn(() => {
     const disk = uv().mul(2).sub(1);
@@ -66,14 +69,14 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
       const slope = ray.y.mul(ray.y).add(0.006).sqrt();
       const base = low.cover.mul(-0.09).add(0.31);
       const span = convection.mul(0.09).add(0.145);
-      const step = span.div(slope).div(22);
+      const step = span.div(slope).div(steps);
       const phase = ray.dot(sun).max(0).pow(9).mul(day);
       const threshold = cover.mul(-0.43).add(0.76);
       const warm = smoothstep(0, 0.36, sun.y).oneMinus();
       const scatter = mix(vec3(1, 0.97, 0.92), vec3(1.25, 0.58, 0.28), warm)
         .mul(day).mul(phase.mul(2.3).add(1.15));
-      Loop(22, ({ i }) => {
-        const h = float(i).add(0.5).div(22);
+      Loop(steps, ({ i }) => {
+        const h = float(i).add(0.5).div(steps);
         const point = ray.mul(base.add(h.mul(span)).div(slope)).add(wind);
         const p = point.mul(vec3(1.75, 2.4, 1.75));
         const eddies = sample(p.mul(3.7).add(h.mul(0.035)));
@@ -105,7 +108,7 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
       elapsed += dt;
       // A sky edit invalidates the cache immediately. Wind only moves it a
       // fraction of a texel per frame, so let the reflection reuse the same map.
-      if (!dirty && elapsed < 0.15) return;
+      if (!ultra && !dirty && elapsed < 0.15) return;
       elapsed = 0;
       const previous = renderer.getRenderTarget();
       try {
@@ -125,10 +128,10 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
       return Fn(() => {
         const length = segment.length().max(0.001);
         const ray = segment.div(length);
-        const step = length.min(1100).div(10);
+        const step = length.min(1100).div(fogSteps);
         const optical = float(0).toVar();
         const lit = float(0).toVar();
-        Loop(10, ({ i }) => {
+        Loop(fogSteps, ({ i }) => {
           const p = camera.add(ray.mul(float(i).add(0.5).mul(step)));
           const bank = sample(p.div(vec3(145, 58, 145)).add(wind.mul(5)));
           const amount = smoothstep(0.18, 0.85, bank).mul(1.1).add(0.24);

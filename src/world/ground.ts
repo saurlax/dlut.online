@@ -1,8 +1,10 @@
+import { puddleLight } from "./puddles";
 import * as T from "three/webgpu";
 import { WaterMesh } from "three/addons/objects/WaterMesh.js";
 import { winterLake } from "./ice";
 import { lakeFreeze, snowCover, breeze, dampSoil, noise, rainfall, wetness } from "./atmosphere";
-import { materialColor, materialMetalness, materialRoughness, normalWorld, positionView, time, vec2, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
+import { closeDetail, mineral } from "./surfaces";
+import { bumpMap, materialColor, materialMetalness, materialRoughness, normalWorldGeometry, positionView, time, vec2, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
 import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
@@ -118,15 +120,20 @@ function ripplesAt(scale: number) {
 export function pavement(material: T.MeshStandardNodeMaterial) {
   const pattern = sample(noise, positionWorld.xz.div(vec2(13, 9))).r.mul(0.76)
     .add(sample(noise, positionWorld.xz.div(2)).g.mul(0.24));
-  const top = smoothstep(0.65, 0.95, normalWorld.y);
+  const top = smoothstep(0.65, 0.95, normalWorldGeometry.y);
   const cover = smoothstep(0.63, 1.08, snowCover.mul(0.85).add(pattern.mul(0.62))).mul(top);
   const film = wetness.mul(top).mul(cover.oneMinus());
   const pool = smoothstep(0.4, 0.61, pattern.sub(wetness.oneMinus().mul(0.32))).mul(film);
   const rings = ripplesAt(1.8).mul(pool).mul(smoothstep(4, 16, positionView.length()).oneMinus());
-  const road = materialColor.rgb.mul(film.mul(-0.34).add(1)).add(rings.mul(0.28));
+  const micro = sample(tile, positionWorld.xz.div(1.6)).r;
+  const relief = closeDetail.mul(pool.oneMinus()).mul(cover.oneMinus());
+  material.normalNode = bumpMap(micro, relief.mul(0.11));
+  const base = /stone|granite/i.test(material.name) ? materialColor.rgb.mul(mineral(false)) : materialColor.rgb;
+  const road = base.mul(micro.sub(0.61).mul(0.28).mul(relief).add(1)).mul(film.mul(-0.34).add(1)).add(rings.mul(0.28));
   material.colorNode = mix(road, color(0xe0edf7).mul(grain(float(0))), cover);
   material.roughnessNode = mix(mix(materialRoughness, 0.38, film), 0.095, pool).add(rings.mul(0.25)).min(1);
   material.metalnessNode = mix(materialMetalness, 0.26, pool);
+  return puddleLight(pool, rings);
 }
 
 function ripples() {
@@ -164,6 +171,7 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   const grass = smoothstep(0, 0.045, base.g.sub(base.r));
   const surface = mix(base.rgb, color(0xe4edf4), snowCover.mul(grass));
   land.material.colorNode = vec4(surface.mul(grain(grass)), base.a);
+  land.material.normalNode = bumpMap(sample(tile, positionWorld.xz.div(2.5)).r, closeDetail.mul(0.12));
   lights?.(land.material);
   land.rotation.x = -Math.PI / 2;
   land.position.set(map.width / 2, 0, map.height / 2);
@@ -182,12 +190,12 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
-  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean) => {
+  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean, ultra: boolean) => {
     lake.distortionScale.value = (0.24 + Math.min(1.6, breeze.value.length() * 0.1) + rainfall.value * 0.75)
       * (1 - lakeFreeze.value ** 3);
     lake.sunColor.value.set(night ? 0x455e8d : 0xffe2a0);
     lake.waterColor.value.set(night ? 0x11263b : 0x327e78);
-    updateGrass(camera.position, renderer, grass, night);
+    updateGrass(camera.position, renderer, grass, night, ultra);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     lake.visible = waterBounds.some(box => frustum.intersectsBox(box));
