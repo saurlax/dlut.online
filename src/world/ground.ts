@@ -1,4 +1,3 @@
-import { roadEdges } from "./roads";
 import * as T from "three";
 import { Water } from "three/addons/objects/Water.js";
 import type { Streetlights } from "./lighting";
@@ -7,7 +6,6 @@ import type { Catalog } from "./catalog";
 
 const colors: Record<string, number> = {
   outside: 0x89905f, grass: 0x94a858, woodland: 0x586935, water: 0x698963,
-  asphalt: 0x656564, path: 0xc1b8a3, "red-walk": 0xb47a60, paving: 0xb6b1a6,
   bridge: 0xb1a58d, track: 0x9f5140, court: 0x508275, field: 0x618848,
 };
 
@@ -15,10 +13,9 @@ function groundMap(map: Catalog) {
   const { width, height, materials, materialRuns } = map;
   const pixels = new Uint8Array(width * height * 4);
   const lawn = new Uint8Array(width * height);
-  const finish = new Uint8Array(width * height);
   const waterCells = new Set<number>();
   const columns = Math.ceil(width / 64);
-  const modeled = new Set(map.scenery?.map(item => item.surface));
+  const modeled = new Set(["asphalt", "path", "paving", "red-walk"]);
   const pathCells: number[] = [];
   let offset = 0;
   for (let i = 0; i < materialRuns.length; i += 2) {
@@ -27,9 +24,7 @@ function groundMap(map: Catalog) {
     const path = modeled.has(name);
     const color = path ? colors.grass : colors[name];
     const end = offset / 4 + materialRuns[i];
-    const paving = name === "paving" || name === "path";
     if (name === "grass" || name === "woodland") lawn.fill(1, offset / 4, end);
-    finish.fill(paving ? 255 : name === "asphalt" ? 0 : 128, offset / 4, end);
     for (let n = 0; n < materialRuns[i]; n++) {
       if (path) pathCells.push(offset / 4);
       if (name === "water") {
@@ -64,14 +59,7 @@ function groundMap(map: Catalog) {
     const z = Math.floor(cell / columns) * 64;
     return new T.Box3(new T.Vector3(x, -1, z), new T.Vector3(x + 64, 0, z + 64));
   });
-  roadEdges(finish, width, lawn);
-  const surfaces = new T.DataTexture(finish, width, height, T.RedFormat);
-  surfaces.flipY = true;
-  surfaces.generateMipmaps = true;
-  surfaces.minFilter = T.LinearMipmapLinearFilter;
-  surfaces.magFilter = T.LinearFilter;
-  surfaces.needsUpdate = true;
-  return { texture, waterBounds, surfaces, lawn };
+  return { texture, waterBounds, lawn };
 }
 
 // Tile a small detail layer in meters so the campus grid can stay at one texel per meter.
@@ -151,38 +139,20 @@ function ripples() {
 }
 
 export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: boolean, lights: Streetlights) {
-  const { texture, waterBounds, surfaces, lawn } = groundMap(map);
+  const { texture, waterBounds, lawn } = groundMap(map);
   const updateGrass = meadow(scene, map, lawn);
   const plane = new T.PlaneGeometry(map.width, map.height);
   const land = new T.Mesh(plane, new T.MeshStandardMaterial({
     map: texture, alphaTest: 0.5, roughness: 0.94,
   }));
   land.material.onBeforeCompile = shader => {
-    shader.uniforms.surfaces = { value: surfaces };
     shader.uniforms.detailMap = { value: tile };
     shader.uniforms.meters = { value: new T.Vector2(map.width, map.height) };
     shader.fragmentShader = `uniform sampler2D detailMap;
-      uniform sampler2D surfaces;
       uniform vec2 meters;
       ` + shader.fragmentShader.replace("#include <map_fragment>", `
         #include <map_fragment>
         vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y) * meters;
-        float surface = texture2D(surfaces, vMapUv).r;
-        float street = 1.0 - smoothstep(0.23, 0.29, surface);
-        float plaza = smoothstep(0.69, 0.81, surface);
-        vec2 slab = p / vec2(0.8, 0.45);
-        vec2 size = max(fwidth(slab), vec2(0.001));
-        vec2 edge = abs(fract(slab + 0.5) - 0.5);
-        vec2 joint = 1.0 - smoothstep(vec2(0.0), size + 0.016, edge);
-        float seam = max(joint.x, joint.y) * (1.0 - smoothstep(0.08, 0.4, max(size.x, size.y)));
-        float stone = texture2D(detailMap, floor(slab) * 0.057, 2.0).r;
-        float grit = texture2D(detailMap, p * 1.8).r;
-        vec3 concrete = vec3(0.55, 0.525, 0.48) * (0.85 + 0.24 * stone - 0.38 * seam);
-        vec3 asphalt = vec3(0.125, 0.13, 0.135) * (0.65 + 0.56 * grit);
-        diffuseColor.rgb = mix(diffuseColor.rgb, asphalt, street);
-        diffuseColor.rgb = mix(diffuseColor.rgb, concrete, plaza);
-        float curb = 1.0 - smoothstep(0.01, 0.032, abs(surface - 0.25));
-        diffuseColor.rgb = mix(diffuseColor.rgb, concrete * 0.76, curb);
         float grass = smoothstep(0.0, 0.045, diffuseColor.g - diffuseColor.r);
         ${grain}
       `);

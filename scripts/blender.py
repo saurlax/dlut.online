@@ -54,14 +54,13 @@ def share_images(path):
                      struct.pack("<I4s", len(binary), b"BIN\x00") + binary)
 
 
-def terrain(ground, project, width, height):
-    mesh = ground.data
-    materials = [m["surface"] for m in mesh.materials]
+def terrain(scene, project, width, height):
+    ground = scene.objects["Ground"]
+    materials = [m["surface"] for m in ground.data.materials]
     grid = bytearray([materials.index("outside")]) * (width * height)
-    vertices = [project(ground.matrix_world @ v.co) for v in mesh.vertices]
-    # Intersect each polygon with the centers of one-meter rows.
-    for face in mesh.polygons:
-        points = [vertices[i] for i in face.vertices]
+
+    def paint(points, material, *, overlay=False):
+        # Intersect each polygon with the centers of one-meter rows.
         edges = list(zip(points[-1:] + points[:-1], points))
         rows = [ceil(z - 0.5) for _, z in points]
         for row in range(max(0, min(rows)), min(height, max(rows))):
@@ -70,8 +69,33 @@ def terrain(ground, project, width, height):
                           for (x0, z0), (x1, z1) in edges if (z0 > z) != (z1 > z))
             for a, b in zip(hits[::2], hits[1::2]):
                 left, right = max(0, a), min(width, b)
-                if left < right:
-                    grid[row * width + left:row * width + right] = bytes([face.material_index]) * (right - left)
+                start, end = row * width + left, row * width + right
+                if overlay:
+                    # Roads must not open the campus boundary, water or a modeled trail.
+                    for i in range(start, end):
+                        if materials[grid[i]] in ("grass", "woodland"):
+                            grid[i] = material
+                elif left < right:
+                    grid[start:end] = bytes([material]) * (right - left)
+
+    vertices = [project(ground.matrix_world @ v.co) for v in ground.data.vertices]
+    for face in ground.data.polygons:
+        paint([vertices[i] for i in face.vertices], face.material_index)
+
+    # Derive the map and grass exclusion from the same evaluated surfaces as the GLB.
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for obj in scene.objects:
+        if "road_surface" not in obj:
+            continue
+        material = materials.index(obj["road_surface"])
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        vertices = [project(evaluated.matrix_world @ v.co) for v in mesh.vertices]
+        for face in mesh.polygons:
+            if face.normal.z > 0:
+                paint([vertices[i] for i in face.vertices], material, overlay=True)
+        evaluated.to_mesh_clear()
+
     runs = []
     for material, cells in groupby(grid):
         runs.extend((sum(1 for _ in cells), material))
@@ -113,7 +137,7 @@ def export(campus, output):
     def project(point):
         return [round(point.x - ox, 4), round(-point.y - oz, 4)]
 
-    materials, runs = terrain(scene.objects["Ground"], project, width, height)
+    materials, runs = terrain(scene, project, width, height)
     groups = scene.collection.children
     markers = groups["Landmarks"].objects
     spawn = project(markers["Spawn"].matrix_world.translation)
