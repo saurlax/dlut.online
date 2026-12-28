@@ -20,6 +20,7 @@ import { streetlights } from "./lighting";
 import { closeDetail } from "./surfaces";
 import { canopyLight, sunRay, sunlight } from "./foliage";
 import { shelter } from "./shelter";
+import { wildlife } from "./wildlife";
 import { landscape } from "./ground";
 
 async function initRenderer(forceWebGL: boolean) {
@@ -28,7 +29,7 @@ async function initRenderer(forceWebGL: boolean) {
   return renderer;
 }
 
-export async function createView(map: Catalog, forceWebGL: boolean) {
+export async function createView(map: Catalog, campus: "eda" | "lingshui" | "panjin", forceWebGL: boolean) {
   // Three handles WebGPU → WebGL2. A failed forced WebGL2 needs a fresh canvas.
   const renderer = forceWebGL ? await initRenderer(true).catch(() => initRenderer(false)) : await initRenderer(false);
   const gpu = renderer.coordinateSystem === T.WebGPUCoordinateSystem;
@@ -40,6 +41,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   document.body.append(renderer.domElement);
 
   const scene = new T.Scene();
+  const animals = wildlife(scene, map, campus);
   const camera = new T.PerspectiveCamera(70, 1, 0.24, 11000);
   const projectedSun = new T.Vector3();
   const sun = new T.Vector3(-0.78, 0.32, 0.44).normalize();
@@ -287,6 +289,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
       cinema.intensity = light.intensity;
     }
     elapsed += dt;
+    animals(target, elapsed, weather.ice);
     const pulse = (0.5 + 0.5 * Math.sin(elapsed * 1.24 + Math.sin(elapsed * 0.7))) ** 4;
     const { wind, gust } = weather;
     const speed = Math.hypot(wind.x, wind.z);
