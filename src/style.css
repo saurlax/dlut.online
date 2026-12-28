@@ -1,5 +1,6 @@
 @import "./atlas.css";
 @import "./settings.css";
+@import "./weather.css";
 :root {
   --font: "LXGW WenKai TC", system-ui, "Microsoft YaHei", sans-serif;
   font: 14px var(--font);

@@ -9,6 +9,7 @@ const element = <T extends HTMLElement = HTMLElement>(id: string) => document.ge
 
 export function controls(id: Campus, current: Catalog, actions: {
   multiplayer: boolean;
+  timePreview: () => "night" | "day" | undefined;
   pause: (paused: boolean) => void;
   viewpoint: () => Position & { yaw: number; pitch: number };
   jump: (p: Position, spawn: boolean) => void;
@@ -16,6 +17,7 @@ export function controls(id: Campus, current: Catalog, actions: {
 }) {
   const settings = element<HTMLDialogElement>("settings");
   const atlas = element<HTMLDialogElement>("atlas");
+  const climate = element<HTMLDialogElement>("climate");
   const conversation = element<HTMLDialogElement>("conversation");
   const form = conversation.querySelector("form")!;
   const input = form.querySelector("input")!;
@@ -165,7 +167,8 @@ export function controls(id: Campus, current: Catalog, actions: {
     // Keep millimeter rounding inside the original walkable cell.
     const meters = (value: number) => String(Math.min(+value.toFixed(3), Math.floor(value) + 0.999));
     const params = new URLSearchParams({ campus, x: meters(x), z: meters(z) });
-    if (new URLSearchParams(location.search).get("time") === "night") params.set("time", "night");
+    const preview = actions.timePreview();
+    if (preview) params.set("time", preview);
     return params;
   }
   share.onclick = async () => {
@@ -268,7 +271,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     atlas.classList.remove("raised", "folding");
   }
   atlas.oncancel = e => { e.preventDefault(); fold(); };
-  for (const dialog of [atlas, conversation, settings]) {
+  for (const dialog of [atlas, conversation, settings, climate]) {
     const close = dialog === atlas ? fold : () => dialog.close();
     for (const button of dialog.querySelectorAll<HTMLButtonElement>(".close")) button.onclick = close;
     dialog.onclose = () => {
@@ -301,6 +304,34 @@ export function controls(id: Campus, current: Catalog, actions: {
       }
     };
   }
+  const categories = Array.from(settings.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  function selectCategory(selected: HTMLButtonElement) {
+    for (const tab of categories) {
+      const active = tab === selected;
+      tab.tabIndex = active ? 0 : -1;
+      tab.autofocus = active;
+      tab.setAttribute("aria-selected", String(active));
+      element(tab.getAttribute("aria-controls")!).hidden = !active;
+    }
+    settings.scrollTop = 0;
+    selected.focus({ preventScroll: true });
+  }
+  categories.forEach((tab, i) => {
+    tab.onclick = () => selectCategory(tab);
+    tab.onkeydown = event => {
+      const count = categories.length;
+      let next: number;
+      switch (event.key) {
+        case "ArrowLeft": next = (i + count - 1) % count; break;
+        case "ArrowRight": next = (i + 1) % count; break;
+        case "Home": next = 0; break;
+        case "End": next = count - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      selectCategory(categories[next]);
+    };
+  });
   element<HTMLButtonElement>("settingsButton").disabled = false;
   element("settingsButton").onclick = () => show(settings);
   element("mapButton").onclick = () => show(atlas);
@@ -308,16 +339,20 @@ export function controls(id: Campus, current: Catalog, actions: {
     const chat = element("chatButton");
     chat.hidden = false;
     chat.onclick = () => show(conversation);
+  } else {
+    const adjust = element("adjust");
+    adjust.hidden = false;
+    adjust.onclick = () => show(climate);
   }
   addEventListener("keydown", e => {
-    if (e.repeat || e.isComposing || settings.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.repeat || e.isComposing || settings.open || climate.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "KeyF" && !atlas.open && !fullscreen.hidden) {
       e.preventDefault();
       fullscreen.click();
     } else if (e.code === "KeyM") {
       e.preventDefault();
       if (atlas.open) fold(); else show(atlas);
-    } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {
+    } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
       e.preventDefault();
       show(conversation);
     }

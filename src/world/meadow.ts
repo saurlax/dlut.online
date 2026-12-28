@@ -1,3 +1,4 @@
+import { breeze } from "./atmosphere";
 import * as T from "three/webgpu";
 import type { Catalog } from "./catalog";
 import { elevationAt } from "./walking";
@@ -5,7 +6,7 @@ import { attribute, float, cameraPosition, Fn, instanceIndex, positionLocal, smo
   time, uvec2, vec2, vec3, vec4 } from "three/tsl";
 
 // Reuse one moving plot instead of storing individual blades across the whole campus.
-export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: boolean) {
+export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: boolean, snowCover: T.UniformNode<"float">) {
   const { width, height } = map;
   const radius = 10;
   const samples = 16;
@@ -38,17 +39,19 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   const roots = new T.InstancedBufferAttribute(new Float32Array((2 * radius) ** 2 * samples), 1);
   blades.setAttribute("rootHeight", roots);
   const root = attribute("rootHeight", "float");
-  const bladeHeight = positionLocal.y.sub(root);
-  material.positionNode = vec3(positionLocal.x.add(bladeHeight.mul(0.3).mul(gust)),
-    root.add(bladeHeight.mul(fade)), positionLocal.z);
+  const bladeHeight = positionLocal.y.sub(root).mul(snowCover.oneMinus());
+  const bend = breeze.mul(bladeHeight).mul(fade).mul(gust.mul(0.022).add(0.035));
+  material.positionNode = vec3(positionLocal.x.add(bend.x),
+    root.add(bladeHeight.mul(fade)), positionLocal.z.add(bend.y));
   const patch = new T.InstancedMesh(blades, material, roots.count);
   patch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(patch);
   const tuft = new T.Object3D();
   let lastX = Infinity, lastZ = Infinity;
-  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean) => {
-    patch.visible = enabled;
-    if (!enabled) return;
+  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean, night: boolean) => {
+    material.color.setScalar(night ? 0.075 : 1 - 0.55 * snowCover.value);
+    patch.visible = enabled && snowCover.value < 1;
+    if (!patch.visible) return;
     if (gpu) renderer.compute(wind);
     const cx = Math.round(position.x / 3) * 3;
     const cz = Math.round(position.z / 3) * 3;

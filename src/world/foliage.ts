@@ -1,6 +1,30 @@
+import { breeze, noise, snowCover } from "./atmosphere";
 import * as T from "three/webgpu";
 
-import { positionLocal, time, uv, vec2, vec3 } from "three/tsl";
+import { diffuseColor, mix, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture as sample, time, uv, vec2, vec3 } from "three/tsl";
+
+// Apply after Three multiplies the per-instance leaf tint, before lighting.
+export function frost<M extends T.MeshLambertNodeMaterial | T.MeshStandardNodeMaterial>(material: M,
+  surface: "spray" | "solid" = "solid") {
+  const n = normalWorldGeometry;
+  const p = positionWorld.xz.add(positionWorld.y.mul(vec2(0.37, 0.64)));
+  const clumps = sample(noise, p.div(3.2)).r.mul(0.34).add(sample(noise, p.div(0.68)).b.mul(0.16));
+  // Sprays are two-sided crossed cards. Keep the underside green and load their upper tips.
+  const facing = surface === "spray" ? uv().y.mul(0.58).add(n.y.abs().mul(0.24)) : n.y.max(0).mul(0.8);
+  const windward = n.xz.dot(breeze).clamp(-9, 9).mul(0.008);
+  const exposure = facing.add(clumps).sub(windward);
+  const amount = smoothstep(1.05, 1.34, exposure.add(snowCover.mul(0.86)))
+    .mul(smoothstep(0, 0.16, snowCover));
+  const snow = vec3(0.94, 1.07, 1.18).mul(clumps.mul(0.6).add(0.84));
+  // Keep the graph visible to Three's material observer even on static branches and rocks.
+  const coated = Object.assign(material, { snowNode: mix(diffuseColor.rgb, snow, amount) });
+  const setup = material.setupDiffuseColor.bind(material);
+  material.setupDiffuseColor = builder => {
+    setup(builder);
+    diffuseColor.rgb.assign(coated.snowNode);
+  };
+  return material;
+}
 
 // Each texture is one spray of foliage, reused at different angles throughout the grove.
 export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
@@ -61,6 +85,7 @@ export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
   const phase = positionLocal.xz.dot(vec2(0.6, 0.23)).add(time.mul(1.7));
   const tip = hanging ? uv().y.oneMinus() : uv().y;
   const sway = phase.sin().mul(0.028).add(phase.mul(2.7).sin().mul(0.012));
-  material.positionNode = positionLocal.add(vec3(tip.mul(tip).mul(sway), 0, 0));
-  return material;
+  const bend = breeze.mul(tip.mul(tip)).mul(sway.add(0.044)).mul(0.18);
+  material.positionNode = positionLocal.add(vec3(bend.x, 0, bend.y));
+  return frost(material, "spray");
 }

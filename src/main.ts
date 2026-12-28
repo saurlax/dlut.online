@@ -1,5 +1,6 @@
 import "./style.css";
-import { graphics } from "./quality";
+import { observeWeather } from "./weather";
+import { graphics, rendererPreference } from "./quality";
 import { controls } from "./interface";
 import { connect } from "./network";
 import { firstPerson, type Motion } from "./world/camera";
@@ -32,7 +33,9 @@ const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
 const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
-const { scene, camera, renderer, render, resize, lights, shadow, gpu } = await createView(map, query.get("time") === "night");
+const preference = rendererPreference();
+const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, preference === "gl");
+const weather = observeWeather(id, multiplayer, query.get("time"), setSky, history.state?.weather);
 const stream = campusStream(scene, map, shadow, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
@@ -57,7 +60,7 @@ if (query.has("x") || query.has("z")) {
 if (!multiplayer && arrival) Object.assign(position, arrival);
 
 const ui = controls(id, map, {
-  multiplayer,
+  multiplayer, timePreview: weather.timePreview,
   pause: view.pause,
   viewpoint() {
     return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
@@ -103,7 +106,17 @@ const session = multiplayer ? connect(id, {
 // Resizing clears the canvas even when the map is covering the scene.
 let needsResize = true;
 let viewHeight = 0;
-const quality = graphics(gpu, () => { needsResize = true; });
+const quality = graphics(gpu, preference, () => { needsResize = true; }, () => {
+  // Reuse the existing arrival path, including server validation in multiplayer.
+  const url = new URL(location.href);
+  const target = multiplayer && arrival ? arrival : position;
+  url.searchParams.set("x", String(target.x));
+  url.searchParams.set("z", String(target.z));
+  url.searchParams.set("yaw", String(camera.rotation.y));
+  url.searchParams.set("pitch", String(camera.rotation.x));
+  history.replaceState({ weather: weather.snapshot() }, "", url);
+  location.reload();
+});
 document.addEventListener("visibilitychange", quality.reset);
 new ResizeObserver(() => { needsResize = true; quality.reset(); }).observe(document.body);
 renderer.setAnimationLoop(now => {
@@ -137,6 +150,6 @@ renderer.setAnimationLoop(now => {
   camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now);
   people?.update(camera, now, dt / 1000, viewHeight);
-  render(camera.position);
+  render(camera.position, dt / 1000);
   if (!ui.mapOpen) quality.sample(now);
 });

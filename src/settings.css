@@ -38,6 +38,17 @@
 #settings [role=tablist] { display: flex; border-bottom: 1px solid var(--rule) }
 #settings [role=tab] { height: 44px; padding: 0 14px; font-size: 17px }
 #settings [aria-selected=true] { color: var(--red); box-shadow: 0 2px var(--red) }
+#about h3 { margin: 28px 0 6px; font: 700 28px/1.2 var(--font) }
+#about p { margin: 0; line-height: 1.8; color: var(--muted) }
+#about dl { margin: 24px 0 30px }
+#about dl div {
+  display: flex; align-items: baseline; justify-content: space-between;
+  border-top: 1px solid var(--rule); padding: 13px 0; gap: 12px;
+}
+#about dt { flex: none; font-weight: 600 }
+#about dd { margin: 0; text-align: right; overflow-wrap: anywhere }
+#about a { display: inline-block; color: inherit; text-underline-offset: 4px; text-decoration-color: #9babb4 }
+#about a:hover { color: var(--red); text-decoration-color: currentColor }
 .presetTitle { margin-top: 12px }
 .presetTitle h3 { margin: 0; font-size: 16px }
 #testQuality[aria-disabled=true] { opacity: .65; cursor: wait }
@@ -65,6 +76,11 @@
 .choice { display: grid; grid-template-columns: 1fr repeat(3, 18%); align-items: center }
 .choice button { font-size: 14px; color: var(--muted); font-weight: 400 }
 .choice button[aria-pressed=true] { color: var(--red); font-weight: 700; text-decoration: underline; text-underline-offset: 5px }
+#renderer { grid-template-columns: 1fr repeat(3, max(59px, 18%)) }
+#rendererAction:not([hidden]) { display: flex; align-items: center; justify-content: space-between; color: var(--muted) }
+#rendererNote { padding: 6px 0 }
+#settings #reloadRenderer { color: var(--red); font-size: 14px; min-width: 68px }
+#settings #reloadRenderer[hidden] { display: none }
 #quality label { cursor: pointer }
 #quality input {
   appearance: none; cursor: pointer; flex: none; width: 40px; height: 40px; padding: 0; margin: 0 calc(9% - 20px);
