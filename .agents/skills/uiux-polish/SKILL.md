@@ -1,27 +1,31 @@
 ---
 name: uiux-polish
-description: Build and refine frontend pages and interactions with strong visual taste, proactive polish, and rendered verification. Use for UI implementation, responsive layout, visual hierarchy, or interaction polish.
+description: Design, implement, and review DLUT Online game interfaces in the campus map's clean, white-led style. Use for HUD controls, settings, dialogs, responsive layouts, and interaction polish.
 ---
 
 # UI/UX Polish
 
-**Exercise visual taste and own the finished result.** Working functionality and assembled components are not enough. Notice awkward proportions, weak hierarchy, inconsistent spacing, poor alignment, distracting colors, and unclear interactions—and resolve them proactively within the affected flow without waiting for the user to point out each flaw. Polish means purposeful choices, not extra decoration.
+Read the [UI architecture](../../../spec/ui.md) before choosing how to render a feature. Trace input and state changes through the affected controls and scene.
 
-**Be proactive in judgment and lightweight in execution.** Inspect and adjust as you build. Avoid lengthy plans, separate acceptance ceremonies, or repeated polish loops with no visible gain. Ask only when a real product trade-off or visual direction requires the user's decision.
+## 1. Follow the campus map's visual language
 
-## 1. Reuse Patterns, Judge the Rendered Result
+Use the [campus guide](../../../src/atlas.css) and the [in-game navigation](../../../src/style.css) as the visual references. Open the map with M to inspect its typography, alignment, line icons, and selection states. Carry those details into new screens. Keep the folded paper and page-turn effects specific to the map.
 
-- Follow the product's design system, tokens, and closest accepted patterns. Reuse shared components, but judge their composition in the live rendered page rather than assuming reuse guarantees quality.
-- Trace the complete affected flow from its normal entry point, including adjacent screens when interaction crosses them. Do not fix only a single cropped spot in a screenshot or expand into unrelated redesigns.
+- Keep the campus visible. Use white line icons and short white labels directly over the scene, with subtle shadows for legibility. Use white or warm-white surfaces and dark ink for panels that need a reading background.
+- Establish hierarchy with spacing, aligned text, type weight, and fine rules. Keep default letter spacing. Reserve accent color for meaningful states such as the selected option or a warning.
+- **Reject generic HTML form and dashboard styling.** Do not stack tinted rounded cards, pill tabs, status badges, boxed metrics, or oversized solid buttons. Do not ship browser-default checkboxes, selects, or disclosure triangles as the finished game controls. Style semantic controls consistently and preserve keyboard, focus, and touch behavior.
+- For graphics settings, make the three quality choices the focal point. Use a simple selection mark like the map's active tab, align values with their labels, and show load and device capacity together. Put technical explanations behind an explicit help action.
+- Trace the affected flow from its normal entry point. Keep changes local to that flow.
 
 ## 2. Inspect and Fix Concrete Defects
 
-Open the actual running page (not just TSX/CSS source) and inspect representative desktop and narrow/mobile viewports where layout can shift. Check and fix:
+Compare the running interface with the map at desktop and narrow mobile sizes. Inspect the full game frame with the panel open and closed. If the panel still reads like a standalone web form, revise its composition and controls before delivery. Changing the background to white alone is insufficient.
 
 - **Layout & spacing:** visual hierarchy, alignment, consistent rhythm, clipping, or unintended horizontal overflow.
 - **Typography & contrast:** readable hierarchy, wrapping, truncation behavior, and sufficient contrast across themes.
 - **Interactive states:** empty, loading, error, disabled, hover/active, and success states users can actually reach.
 - **Accessibility & keyboard flow:** logical tab order, visible focus indicators, and working keyboard actions when interaction changes.
+- When relevant, test text selection, copy and paste, Chinese input, and mobile keyboard behavior. Switch graphics presets and check that text stays sharp and controls keep their hit areas.
 
 ## 3. Keep Architecture Clean and Validate Proportionally
 

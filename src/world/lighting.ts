@@ -1,4 +1,5 @@
-import * as T from "three";
+import * as T from "three/webgpu";
+import { materialColor, materialEmissive, positionWorld, smoothstep, texture as sample, vec2, vec3 } from "three/tsl";
 import type { Catalog } from "./catalog";
 
 // Bake overlapping pools once, keeping the cost independent of the number of streetlights.
@@ -19,37 +20,20 @@ export function streetlights(map: Catalog, night: boolean) {
   }
   const texture = new T.CanvasTexture(canvas);
   texture.flipY = false;
-  const size = new T.Vector2(map.width, map.height);
-  const lit = new WeakSet<T.MeshStandardMaterial>();
-  return (material: T.MeshStandardMaterial) => {
+  const size = vec2(map.width, map.height);
+  const lit = new WeakSet<T.MeshStandardNodeMaterial>();
+  return (material: T.MeshStandardNodeMaterial) => {
     if (lit.has(material)) return;
     lit.add(material);
     if (material.name === "Lamp diffuser") {
       material.emissive.set(0xffdaa2);
       material.emissiveIntensity = 28;
     }
-    const compile = material.onBeforeCompile;
-    const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => key + "-streetlights";
-    material.onBeforeCompile = (shader, renderer) => {
-      compile.call(material, shader, renderer);
-      shader.uniforms.poolMap = { value: texture };
-      shader.uniforms.poolSize = { value: size };
-      shader.vertexShader = "varying vec3 lampWorld;\n" + shader.vertexShader.replace(
-        "#include <project_vertex>", `
-        #include <project_vertex>
-        lampWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-      `);
-      shader.fragmentShader = `varying vec3 lampWorld;
-        uniform sampler2D poolMap;
-        uniform vec2 poolSize;
-        ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
-          float pool = texture2D(poolMap, lampWorld.xz / poolSize).r;
-          float falloff = 1.0 - smoothstep(2.5, 9.0, lampWorld.y);
-          outgoingLight += diffuseColor.rgb * vec3(1.42, 0.99, 0.65) * pool * falloff * (1.0 - 0.44 * diffuseColor.g);
-          #include <opaque_fragment>
-        `);
-    };
+    const pool = sample(texture, positionWorld.xz.div(size)).r;
+    const falloff = smoothstep(2.5, 9, positionWorld.y).oneMinus();
+    const paint = material.colorNode ? (material.colorNode as T.Node<"vec4">).rgb : materialColor;
+    const glow = paint.mul(vec3(1.42, 0.99, 0.65)).mul(pool).mul(falloff).mul(paint.g.mul(0.44).oneMinus());
+    material.emissiveNode = materialEmissive.add(glow);
   };
 }
 

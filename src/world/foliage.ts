@@ -1,6 +1,6 @@
-import * as T from "three";
+import * as T from "three/webgpu";
 
-export const windTime = { value: 0 };
+import { positionLocal, time, uv, vec2, vec3 } from "three/tsl";
 
 // Each texture is one spray of foliage, reused at different angles throughout the grove.
 export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
@@ -57,18 +57,10 @@ export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
-  const material = new T.MeshLambertMaterial({ map: texture, side: T.DoubleSide, alphaTest: 0.36 });
-  material.onBeforeCompile = shader => {
-    shader.uniforms.windTime = windTime;
-    shader.uniforms.hanging = { value: hanging };
-    shader.vertexShader = `uniform float windTime;
-      uniform bool hanging;
-      ` + shader.vertexShader.replace("#include <begin_vertex>", `
-        #include <begin_vertex>
-        float phase = dot(instanceMatrix[3].xz, vec2(0.6, 0.23)) + windTime * 1.7;
-        float tip = hanging ? 1.0 - uv.y : uv.y;
-        transformed.x += tip * tip * (0.028 * sin(phase) + 0.012 * sin(phase * 2.7));
-      `);
-  };
+  const material = new T.MeshLambertNodeMaterial({ map: texture, side: T.DoubleSide, alphaTest: 0.36 });
+  const phase = positionLocal.xz.dot(vec2(0.6, 0.23)).add(time.mul(1.7));
+  const tip = hanging ? uv().y.oneMinus() : uv().y;
+  const sway = phase.sin().mul(0.028).add(phase.mul(2.7).sin().mul(0.012));
+  material.positionNode = positionLocal.add(vec3(tip.mul(tip).mul(sway), 0, 0));
   return material;
 }

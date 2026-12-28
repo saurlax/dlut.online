@@ -1,4 +1,5 @@
 import "./style.css";
+import { graphics } from "./quality";
 import { controls } from "./interface";
 import { connect } from "./network";
 import { firstPerson, type Motion } from "./world/camera";
@@ -31,8 +32,8 @@ const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
 const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
-const { scene, camera, renderer, render, resize, lights } = createView(map, query.get("time") === "night");
-const stream = campusStream(scene, map, renderer.shadowMap, lights);
+const { scene, camera, renderer, render, resize, lights, shadow, gpu } = await createView(map, query.get("time") === "night");
+const stream = campusStream(scene, map, shadow, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
 const position = { x: map.spawn[0], z: map.spawn[1] };
@@ -98,20 +99,23 @@ const session = multiplayer ? connect(id, {
   },
 }) : undefined;
 
-// Resizing clears the WebGL canvas even when the map is covering the scene.
+// Resizing clears the canvas even when the map is covering the scene.
 let needsResize = true;
 let viewHeight = 0;
-new ResizeObserver(() => { needsResize = true; }).observe(document.body);
+const quality = graphics(gpu, () => { needsResize = true; });
+document.addEventListener("visibilitychange", quality.reset);
+new ResizeObserver(() => { needsResize = true; quality.reset(); }).observe(document.body);
 renderer.setAnimationLoop(now => {
   const dt = Math.min(Math.max(now - previous, 0), 100);
   previous = now;
   // Keep the last campus frame behind the paper while network updates continue.
+  if (document.hidden) return;
   if (ui.mapOpen && !needsResize) return;
   if (needsResize) {
     const { clientWidth, clientHeight } = document.body;
     if (!clientWidth || !clientHeight) return;
     viewHeight = clientHeight;
-    resize(clientWidth, clientHeight);
+    resize(clientWidth, clientHeight, quality.preset);
     needsResize = false;
   }
   elapsed = Math.min(elapsed + dt, 100);
@@ -132,5 +136,6 @@ renderer.setAnimationLoop(now => {
   camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now);
   people?.update(camera, now, dt / 1000, viewHeight);
-  render(now, dt / 1000, camera.position);
+  render(camera.position);
+  if (!ui.mapOpen) quality.sample(now);
 });
