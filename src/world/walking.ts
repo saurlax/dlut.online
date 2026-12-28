@@ -3,6 +3,13 @@ import type { Motion } from "./camera";
 
 export type Position = { x: number; z: number };
 
+export const jumpDuration = 700;
+
+export function jumpHeight(remainingMs: number) {
+  const t = Math.max(0, Math.min(1, remainingMs / jumpDuration));
+  return 4 * 0.6 * t * (1 - t);
+}
+
 function ramp(value: number, [start, low, high, end]: number[]) {
   return Math.max(0, Math.min(1, (value - start) / (low - start), (end - value) / (end - high)));
 }

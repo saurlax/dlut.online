@@ -47,7 +47,7 @@ export function controls(id: Campus, current: Catalog, actions: {
   timePreview: () => "night" | "day" | undefined;
   pause: (paused: boolean) => void;
   viewpoint: () => Position & { yaw: number; pitch: number };
-  jump: (p: Position, spawn: boolean) => void;
+  teleport: (p: Position, spawn: boolean) => void;
   chat: (text: string) => void;
 }) {
   const settings = element<HTMLDialogElement>("settings");
@@ -189,7 +189,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     }
     if (!target) { hint.textContent = "附近没有可通行地面"; return; }
     if (selected === id) {
-      actions.jump(target, spawn);
+      actions.teleport(target, spawn);
       fold();
     } else {
       const params = destination(selected, target);
