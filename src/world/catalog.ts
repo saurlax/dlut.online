@@ -1,3 +1,4 @@
+export type Triangle = [number, number, number, number, number, number, number, number, number];
 type Point = [number, number];
 
 export type Plant = { x: number; depth: number; prototype: string; width: number; height: number; elevation?: number };
@@ -13,6 +14,8 @@ export interface Catalog {
   materials: string[];
   materialRuns: number[];
   buildings: Building[];
+  floors?: Triangle[];
+  collision?: Triangle[];
   terraces?: { x: number[]; z: number[]; height: number }[];
   lamps?: Point[];
   horizon?: { x: number; z: number; file: string };

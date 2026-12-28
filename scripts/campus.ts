@@ -14,7 +14,7 @@ function buildCampus(directory: string, id: string) {
   const { plants, extra, ...map }: Scene = JSON.parse(readFileSync(join(directory, "scene.json"), "utf8"));
   const catalog: Catalog = {
     ...map, groves: [],
-    blocked: blockedCells({ ...map, buildings: [...map.buildings, ...extra] }),
+    blocked: blockedCells({ ...map, buildings: map.collision ? [] : [...map.buildings, ...extra] }),
   };
   for (const building of catalog.buildings) {
     building.file = base + "models/" + building.file;
