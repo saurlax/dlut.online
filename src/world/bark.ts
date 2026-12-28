@@ -1,5 +1,6 @@
 import * as T from "three/webgpu";
-import { mix, positionWorld, smoothstep, texture, uv, vec2, vec3 } from "three/tsl";
+import { relief } from "./surfaces";
+import { float, normalMap, parallaxDirection, mix, positionWorld, smoothstep, texture, uv, vec2, vec3 } from "three/tsl";
 import { noise, snowCover, wetness } from "./atmosphere";
 import { frost } from "./foliage";
 
@@ -55,13 +56,17 @@ const maps = barkMaps();
 export function barkMaterial(trunk = false) {
   const material = new T.MeshStandardNodeMaterial(maps);
   const wet = wetness.mul(snowCover.oneMinus());
-  let albedo = texture(maps.map, uv()).rgb;
+  const ray = parallaxDirection as T.Node<"vec3">;
+  const coords = trunk ? relief(uv(), ray.xy.mul(0.012).div(ray.z.abs().max(0.25)),
+    p => texture(maps.map, p).level(float(0)).r.mul(3).clamp()) : uv();
+  if (trunk) material.normalNode = normalMap(texture(maps.normalMap, coords));
+  let albedo = texture(maps.map, coords).rgb;
   if (trunk) {
     const p = positionWorld.xz.add(positionWorld.y.mul(vec2(0.72, -0.41)));
     const flecks = texture(noise, p.mul(1.9)).g;
     const moss = smoothstep(0.62, 0.81, texture(noise, p.div(2.8)).r.mul(0.62)
       .add(flecks.mul(0.38)).add(uv().y.mul(-2.8).exp().mul(0.34)));
-    const fine = texture(maps.map, uv().mul(vec2(4, 5))).r;
+    const fine = texture(maps.map, coords.mul(vec2(4, 5))).r;
     albedo = mix(albedo, vec3(0.113, 0.141, 0.052), moss.mul(0.76)).mul(fine.mul(1.7).add(0.78));
   }
   material.colorNode = albedo.mul(wet.mul(-0.38).add(1));

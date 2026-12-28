@@ -1,6 +1,6 @@
 import "./style.css";
-import { observeWeather } from "./weather";
-import { graphics, rendererPreference } from "./quality";
+import { observeWeather, type SkyState } from "./weather";
+import { graphics, rendererPreference, ultra } from "./quality";
 import { controls } from "./interface";
 import { connect } from "./network";
 import { firstPerson, type Motion } from "./world/camera";
@@ -35,7 +35,10 @@ const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
 const preference = rendererPreference();
 const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, preference === "gl");
-const weather = observeWeather(id, multiplayer, query.get("time"), setSky, history.state?.weather);
+const recording = import.meta.env.MODE === "director" && !multiplayer;
+let nextSky: SkyState;
+const weather = observeWeather(id, multiplayer, query.get("time"),
+  recording ? state => { nextSky = state; } : setSky, history.state?.weather);
 const stream = campusStream(scene, map, shadow, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
@@ -119,7 +122,10 @@ const quality = graphics(gpu, preference, () => { needsResize = true; }, () => {
 });
 document.addEventListener("visibilitychange", quality.reset);
 new ResizeObserver(() => { needsResize = true; quality.reset(); }).observe(document.body);
-renderer.setAnimationLoop(now => {
+if (recording) {
+  const { director } = await import("./shot");
+  Object.assign(window, { director: director(camera, ultra, stream, resize, render, () => setSky(nextSky)) });
+} else renderer.setAnimationLoop(now => {
   const dt = Math.min(Math.max(now - previous, 0), 100);
   previous = now;
   // Keep the last campus frame behind the paper while network updates continue.

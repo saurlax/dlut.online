@@ -1,9 +1,21 @@
 import { breeze, noise, snowCover, wetness } from "./atmosphere";
 import * as T from "three/webgpu";
 
-import { uniform, diffuseColor, mix, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture as sample, time, uv, vec2, vec3 } from "three/tsl";
+import { closeDetail } from "./surfaces";
+import { cameraPosition, uniform, diffuseColor, mix, normalWorldGeometry, positionLocal, positionWorld, smoothstep, texture as sample, time, uv, vec2, vec3 } from "three/tsl";
 
 export const canopyLight = uniform(0);
+export const sunRay = uniform(new T.Vector3());
+export const sunlight = uniform(0);
+
+// Thin-sheet approximation: broad wrapped light and a forward lobe through the leaf.
+export function translucency() {
+  const eye = cameraPosition.sub(positionWorld).normalize();
+  const normal = normalWorldGeometry;
+  const back = normal.dot(eye).mul(normal.dot(sunRay)).negate().max(0);
+  const forward = eye.dot(sunRay).negate().max(0).pow(5);
+  return back.mul(0.46).add(forward.mul(0.78)).mul(sunlight).mul(closeDetail).mul(snowCover.oneMinus());
+}
 
 // Apply after Three multiplies the per-instance leaf tint, before lighting.
 export function frost<M extends T.MeshLambertNodeMaterial | T.MeshStandardNodeMaterial>(material: M,
@@ -107,6 +119,6 @@ export function blades() {
   material.positionNode = positionLocal.add(vec3(bend.x, flex.mul(load).negate(), bend.y));
   material.roughnessNode = wetness.mul(-0.43).add(0.81);
   // Thin foliage transmits some skylight even when the visible face is in shadow.
-  material.emissiveNode = diffuseColor.rgb.mul(0.045).mul(canopyLight).mul(snowCover.oneMinus());
+  material.emissiveNode = diffuseColor.rgb.mul(canopyLight.mul(0.045).mul(snowCover.oneMinus()).add(translucency()));
   return frost(material, "blade");
 }

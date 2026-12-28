@@ -1,8 +1,9 @@
+import { translucency } from "./foliage";
 import { breeze } from "./atmosphere";
 import * as T from "three/webgpu";
 import type { Catalog } from "./catalog";
 import { elevationAt } from "./walking";
-import { attribute, float, cameraPosition, Fn, instanceIndex, positionLocal, smoothstep, texture, textureStore,
+import { materialColor, attribute, float, cameraPosition, Fn, instanceIndex, positionLocal, smoothstep, texture, textureStore,
   time, uvec2, vec2, vec3, vec4 } from "three/tsl";
 
 // Reuse one moving plot instead of storing individual blades across the whole campus.
@@ -25,6 +26,7 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   blades.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   blades.computeVertexNormals();
   const material = new T.MeshBasicNodeMaterial({ vertexColors: true, side: T.DoubleSide });
+  material.colorNode = materialColor.mul(translucency().add(1));
   // Compute a repeating wind field once per frame instead of per blade vertex.
   const field = new T.StorageTexture(64, 64);
   field.wrapS = field.wrapT = T.RepeatWrapping;

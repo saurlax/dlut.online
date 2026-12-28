@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
 import type { Streetlights } from "./lighting";
 import { density, mist } from "./atmosphere";
+import { facade } from "./surfaces";
 import { pavement, terraceGrass } from "./ground";
 import { frost } from "./foliage";
 import { Grove, trees } from "./trees";
@@ -23,6 +24,20 @@ function massing(building: Building, material: T.Material) {
   return mesh;
 }
 
+const panes = new WeakMap<T.Group, T.MeshPhysicalNodeMaterial[]>();
+function refraction(group: T.Group, ultra: boolean) {
+  const glass = panes.get(group);
+  if (!glass || (glass[0].transmission > 0) === ultra) return;
+  for (const material of glass) {
+    material.transmission = ultra ? 0.62 : 0;
+    material.ior = 1.52;
+    material.thickness = 0.018;
+    material.metalness = ultra ? 0.03 : 0.74;
+    material.roughness = ultra ? 0.095 : 0.34;
+    material.needsUpdate = true;
+  }
+}
+
 async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string; castShadow?: boolean }, file: string, lights: Streetlights, horizon = false) {
   const { scene } = await loader.loadAsync(file);
   scene.position.set(building.x, 0, building.z);
@@ -36,12 +51,18 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
     }
     const paved = /^(Road · |EPDM granules|Ivory edge|Graphite asphalt|Center line|Plaza granite|Granite inlay|Coral walkway)/.test(node.material.name);
     const hedge = /^(Topiary|Hedge tips|Barberry)/.test(node.material.name);
-    if (horizon || hedge || paved || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
-      const material = new T.MeshStandardNodeMaterial();
-      T.MeshStandardMaterial.prototype.copy.call(material, node.material);
-      node.material = material;
+    const glass = /glazing|glass/i.test(node.material.name) && !/opaque|photo/i.test(node.material.name);
+    const masonry = /brick|masonry|stone|granite/i.test(node.material.name);
+    const wall = !horizon && !lights && !paved;
+    const material = glass ? new T.MeshPhysicalNodeMaterial() : new T.MeshStandardNodeMaterial();
+    if (material instanceof T.MeshPhysicalNodeMaterial) {
+      if (!panes.has(scene)) panes.set(scene, []);
+      panes.get(scene)!.push(material);
     }
+    T.MeshStandardMaterial.prototype.copy.call(material, node.material);
+    node.material = material;
     if (horizon) {
+      node.layers.enable(1);
       const material: T.MeshStandardNodeMaterial = node.material;
       material.fog = false;
       const haze = positionView.length().mul(density).mul(-0.45).exp().oneMinus();
@@ -69,9 +90,12 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       material.roughnessNode = mix(materialRoughness, 0.27, pane);
       material.metalnessNode = mix(materialMetalness, 0.56, pane);
     }
+    if (wall && !hedge && node.material.name !== "Terrace grass") facade(node.material, masonry);
     if (hedge) frost(node.material);
-    if (paved) pavement(node.material);
-    lights?.(node.material);
+    if (!paved) node.layers.enable(1);
+    const reflection = paved ? pavement(material) : null;
+    lights?.(material);
+    if (reflection) material.emissiveNode = material.emissiveNode ? (material.emissiveNode as T.Node<"vec3">).add(reflection) : reflection;
   });
   return scene;
 }
@@ -124,6 +148,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
   const stone = new T.MeshStandardMaterial({ color: 0xb3afa5 });
   const regions: Region[] = map.buildings.map(building => {
     const shell = massing(building, stone);
+    shell.layers.enable(1);
     scene.add(shell);
     shell.geometry.computeBoundingSphere();
     shell.geometry.computeBoundingBox();
@@ -154,7 +179,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     });
   }
 
-  let active = 0;
+  let active = 0, ultra = false;
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
   function show(region: Region) {
@@ -172,6 +197,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
         release(group);
         return;
       }
+      refraction(group, ultra);
       tier.group = group;
       scene.add(group);
       show(region);
@@ -188,6 +214,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
   return (camera: T.PerspectiveCamera, now: number, preset: Preset) => {
     if (now - last < 120) return;
     last = now;
+    ultra = preset.ultra;
     const range = preset.ultra ? 120 : preset.volume ? 26 : preset.grass ? 12 : 0;
     const detailDistance = preset.ultra ? 300 : 45;
     camera.updateMatrixWorld();
@@ -195,6 +222,8 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     const queue: { region: Region; tier: Tier }[] = [];
     for (const region of regions) {
       const { base, near, bounds, shell } = region;
+      if (base?.group) refraction(base.group, ultra);
+      if (near?.group) refraction(near.group, ultra);
       const distance = bounds.distanceToPoint(camera.position);
       if (base?.group instanceof Grove && (distance < range + 14 || base.group.hasDetail)) {
         if (distance >= range + 14) base.group.hasDetail = false;
@@ -235,5 +264,6 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
     }
     queue.sort((a, b) => a.region.priority - b.region.priority);
     for (const { region, tier } of queue.slice(0, 4 - active)) void request(region, tier);
+    return active === 0 && queue.length === 0;
   };
 }

@@ -4,6 +4,7 @@ const presets = [
   { label: "高", ultra: false, volume: true, scale: 1.5, limit: 2048, shadow: 190, grass: true, bloom: true, ao: true, ssr: true },
   { label: "极高", ultra: true, volume: true, scale: 2, limit: 7680, shadow: 300, grass: true, bloom: true, ao: true, ssr: true },
 ];
+export const ultra = presets[3];
 export type Preset = typeof presets[number];
 
 export function pixelRatio(preset: Preset, width: number, height: number) {
