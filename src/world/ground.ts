@@ -105,6 +105,33 @@ function surfaceDetail() {
   return tile;
 }
 
+const tile = surfaceDetail();
+const grain = `
+  float flecks = texture2D(detailMap, p / 4.0).r - 0.61;
+  float patches = texture2D(detailMap, p / 39.0).r - 0.61;
+  diffuseColor.rgb *= 1.0 + (flecks + 0.66 * patches) * mix(0.48, 1.25, grass);
+`;
+
+// Match the flat ground UVs across separately streamed, elevated lawns.
+export function terraceGrass(material: T.MeshStandardMaterial) {
+  material.color.setHex(colors.grass);
+  material.roughness = 0.94;
+  material.onBeforeCompile = shader => {
+    shader.uniforms.detailMap = { value: tile };
+    shader.vertexShader = "varying vec2 lawnXZ;\n" + shader.vertexShader.replace("#include <project_vertex>", `
+      #include <project_vertex>
+      lawnXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+    `);
+    shader.fragmentShader = `varying vec2 lawnXZ;
+      uniform sampler2D detailMap;
+    ` + shader.fragmentShader.replace("#include <map_fragment>", `
+      vec2 p = lawnXZ;
+      float grass = 1.0;
+      ${grain}
+    `);
+  };
+}
+
 function ripples() {
   const size = 256;
   const data = new Uint8Array(size * size * 4);
@@ -131,12 +158,11 @@ function ripples() {
 
 export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: boolean, lights: Streetlights) {
   const { texture, waterBounds, surfaces, lawn } = groundMap(map);
-  const updateGrass = meadow(scene, map.width, map.height, lawn);
+  const updateGrass = meadow(scene, map, lawn);
   const plane = new T.PlaneGeometry(map.width, map.height);
   const land = new T.Mesh(plane, new T.MeshStandardMaterial({
     map: texture, alphaTest: 0.5, roughness: 0.94,
   }));
-  const tile = surfaceDetail();
   land.material.onBeforeCompile = shader => {
     shader.uniforms.surfaces = { value: surfaces };
     shader.uniforms.detailMap = { value: tile };
@@ -146,7 +172,7 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: b
       uniform vec2 meters;
       ` + shader.fragmentShader.replace("#include <map_fragment>", `
         #include <map_fragment>
-        vec2 p = vMapUv * meters;
+        vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y) * meters;
         float surface = texture2D(surfaces, vMapUv).r;
         float street = 1.0 - smoothstep(0.23, 0.29, surface);
         float plaza = smoothstep(0.69, 0.81, surface);
@@ -164,9 +190,7 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: b
         float curb = 1.0 - smoothstep(0.01, 0.032, abs(surface - 0.25));
         diffuseColor.rgb = mix(diffuseColor.rgb, concrete * 0.76, curb);
         float grass = smoothstep(0.0, 0.045, diffuseColor.g - diffuseColor.r);
-        float flecks = texture2D(detailMap, p / 4.0).r - 0.61;
-        float patches = texture2D(detailMap, p / 39.0).r - 0.61;
-        diffuseColor.rgb *= 1.0 + (flecks + 0.66 * patches) * mix(0.48, 1.25, grass);
+        ${grain}
       `);
   };
   lights?.(land.material);
