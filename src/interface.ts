@@ -1,3 +1,4 @@
+import { canvasFont } from "./font";
 import { foldedMap } from "./paper";
 import { read, type Catalog } from "./world/catalog";
 import { terrain, type Position } from "./world/walking";
@@ -33,6 +34,8 @@ export function controls(id: Campus, current: Catalog, actions: {
   let online = false;
   let scale = 1, left = 0, top = 0;
   input.placeholder = "发送到" + names[id] + "校区";
+
+  const markerFont = canvasFont(12, "0123456789", draw);
 
   function draw() {
     if (!map || !atlas.open) return;
@@ -82,7 +85,7 @@ export function controls(id: Campus, current: Catalog, actions: {
       ctx.stroke();
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.font = "bold 12px system-ui";
+    ctx.font = markerFont;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     function marker(x: number, z: number, number?: number) {

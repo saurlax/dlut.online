@@ -2,6 +2,8 @@
 
 游戏主界面使用 HTML、CSS 和原生 TypeScript，叠加在 Three.js 场景画布上。界面按交互和空间需求选择绘制方式。同一个功能可以组合多种方式。
 
+操作栏、设置、聊天、校园导览图和游客名牌统一使用 [LXGW WenKai TC](https://fonts.google.com/specimen/LXGW+WenKai+TC)，保留默认字间距。Google Fonts 异步加载常规和粗体字重。加载期间或缺字时使用系统字体，字体就绪后重绘地图编号和游客名牌。
+
 ## 绘制分工
 
 | 内容 | 实现方式 | 当前用例 |
