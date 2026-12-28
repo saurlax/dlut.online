@@ -1,4 +1,5 @@
-import * as T from "three";
+import * as T from "three/webgpu";
+import { materialColor, materialRoughness, materialMetalness, mix, positionView, smoothstep, vec3 } from "three/tsl";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
@@ -24,14 +25,22 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
   scene.position.set(building.x, 0, building.z);
   scene.traverse(node => {
     if (!(node instanceof T.Mesh)) return;
+    // gltfpack omits constant UVs when both texture transform scales are zero.
+    const map = node.material.map;
+    if (map && !node.geometry.hasAttribute("uv") && map.repeat.lengthSq() === 0) {
+      const count = node.geometry.getAttribute("position").count;
+      node.geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    if (horizon || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
+      const material = new T.MeshStandardNodeMaterial();
+      T.MeshStandardMaterial.prototype.copy.call(material, node.material);
+      node.material = material;
+    }
     if (horizon) {
-      // Distant relief spans kilometers. Keep local haze from washing out the ridgeline.
-      node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => {
-        shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", `
-          float haze = 1.0 - exp(-0.00028 * length(vViewPosition));
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
-        `);
-      };
+      const material: T.MeshStandardNodeMaterial = node.material;
+      material.fog = false;
+      const haze = positionView.length().mul(-0.00028).exp().oneMinus();
+      material.colorNode = mix(materialColor, vec3(0.67, 0.73, 0.73), haze);
       return;
     }
     node.castShadow = !building.surface && building.castShadow !== false;
@@ -48,24 +57,12 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
     if (node.material.name.startsWith("Pixel exterior")) {
       // Older facades bake walls and windows into one atlas. Isolate cool dark panes.
       node.material.envMapIntensity = 1.6;
-      node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => {
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <map_fragment>", `
-            #include <map_fragment>
-            vec3 paint = diffuseColor.rgb;
-            float pane = smoothstep(0.006, 0.038, paint.b - paint.r)
-                       * (1.0 - smoothstep(0.16, 0.32, paint.g));
-            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.45, 0.72, 0.88), pane);
-          `)
-          .replace("#include <roughnessmap_fragment>", `
-            #include <roughnessmap_fragment>
-            roughnessFactor = mix(roughnessFactor, 0.27, pane);
-          `)
-          .replace("#include <metalnessmap_fragment>", `
-            #include <metalnessmap_fragment>
-            metalnessFactor = mix(metalnessFactor, 0.56, pane);
-          `);
-      };
+      const material: T.MeshStandardNodeMaterial = node.material;
+      const pane = smoothstep(0.006, 0.038, materialColor.b.sub(materialColor.r))
+        .mul(smoothstep(0.16, 0.32, materialColor.g).oneMinus());
+      material.colorNode = materialColor.mul(mix(vec3(1), vec3(0.45, 0.72, 0.88), pane));
+      material.roughnessNode = mix(materialRoughness, 0.27, pane);
+      material.metalnessNode = mix(materialMetalness, 0.56, pane);
     }
     lights?.(node.material);
   });
@@ -116,7 +113,7 @@ function unload(tier?: Tier) {
   tier.failed = false;
 }
 
-export function campusStream(scene: T.Scene, map: Catalog, shadows: T.WebGLShadowMap, lights: Streetlights) {
+export function campusStream(scene: T.Scene, map: Catalog, shadows: T.DirectionalLightShadow, lights: Streetlights) {
   const stone = new T.MeshStandardMaterial({ color: 0xb3afa5 });
   const regions: Region[] = map.buildings.map(building => {
     const shell = massing(building, stone);
@@ -185,7 +182,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.WebGLShado
     if (now - last < 120) return;
     last = now;
     camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const queue: { region: Region; tier: Tier }[] = [];
     for (const region of regions) {
       const { base, near, bounds, shell } = region;

@@ -1,5 +1,6 @@
-import * as T from "three";
-import { Water } from "three/addons/objects/Water.js";
+import * as T from "three/webgpu";
+import { WaterMesh } from "three/addons/objects/WaterMesh.js";
+import { color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
 import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
@@ -88,30 +89,16 @@ function surfaceDetail() {
 }
 
 const tile = surfaceDetail();
-const grain = `
-  float flecks = texture2D(detailMap, p / 4.0).r - 0.61;
-  float patches = texture2D(detailMap, p / 39.0).r - 0.61;
-  diffuseColor.rgb *= 1.0 + (flecks + 0.66 * patches) * mix(0.48, 1.25, grass);
-`;
+function grain(grass: T.Node<"float">) {
+  const p = positionWorld.xz;
+  const flecks = sample(tile, p.div(4)).r.sub(0.61);
+  const patches = sample(tile, p.div(39)).r.sub(0.61);
+  return flecks.add(patches.mul(0.66)).mul(mix(0.48, 1.25, grass)).add(1);
+}
 
-// Match the flat ground UVs across separately streamed, elevated lawns.
-export function terraceGrass(material: T.MeshStandardMaterial) {
-  material.color.setHex(colors.grass);
+export function terraceGrass(material: T.MeshStandardNodeMaterial) {
   material.roughness = 0.94;
-  material.onBeforeCompile = shader => {
-    shader.uniforms.detailMap = { value: tile };
-    shader.vertexShader = "varying vec2 lawnXZ;\n" + shader.vertexShader.replace("#include <project_vertex>", `
-      #include <project_vertex>
-      lawnXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
-    `);
-    shader.fragmentShader = `varying vec2 lawnXZ;
-      uniform sampler2D detailMap;
-    ` + shader.fragmentShader.replace("#include <map_fragment>", `
-      vec2 p = lawnXZ;
-      float grass = 1.0;
-      ${grain}
-    `);
-  };
+  material.colorNode = color(colors.grass).mul(grain(float(1)));
 }
 
 function ripples() {
@@ -138,49 +125,36 @@ function ripples() {
   return texture;
 }
 
-export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: boolean, lights: Streetlights) {
+export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: boolean, lights: Streetlights, gpu: boolean) {
   const { texture, waterBounds, lawn } = groundMap(map);
-  const updateGrass = meadow(scene, map, lawn);
+  const updateGrass = meadow(scene, map, lawn, gpu);
   const plane = new T.PlaneGeometry(map.width, map.height);
-  const land = new T.Mesh(plane, new T.MeshStandardMaterial({
+  const land = new T.Mesh(plane, new T.MeshStandardNodeMaterial({
     map: texture, alphaTest: 0.5, roughness: 0.94,
   }));
-  land.material.onBeforeCompile = shader => {
-    shader.uniforms.detailMap = { value: tile };
-    shader.uniforms.meters = { value: new T.Vector2(map.width, map.height) };
-    shader.fragmentShader = `uniform sampler2D detailMap;
-      uniform vec2 meters;
-      ` + shader.fragmentShader.replace("#include <map_fragment>", `
-        #include <map_fragment>
-        vec2 p = vec2(vMapUv.x, 1.0 - vMapUv.y) * meters;
-        float grass = smoothstep(0.0, 0.045, diffuseColor.g - diffuseColor.r);
-        ${grain}
-      `);
-  };
+  const base = sample(texture);
+  const grass = smoothstep(0, 0.045, base.g.sub(base.r));
+  land.material.colorNode = vec4(base.rgb.mul(grain(grass)), base.a);
   lights?.(land.material);
   land.rotation.x = -Math.PI / 2;
   land.position.set(map.width / 2, 0, map.height / 2);
   land.receiveShadow = true;
-  const lake = new Water(plane, {
+  const lake = new WaterMesh(plane, {
+    size: 19,
     waterNormals: ripples(), sunDirection: sun, sunColor: night ? 0x455e8d : 0xffe2a0,
-    waterColor: night ? 0x11263b : 0x327e78, distortionScale: 0.72, fog: true,
+    waterColor: night ? 0x11263b : 0x327e78, distortionScale: 0.72,
   });
   lake.rotation.x = land.rotation.x;
   lake.position.copy(land.position);
   lake.position.y = -0.16;
-  lake.material.uniforms.size.value = 19;
-  lake.material.fragmentShader = lake.material.fragmentShader.replace(
-    "vec3 outgoingLight = albedo;",
-    "vec3 outgoingLight = albedo * 0.64 + waterColor * 0.45;",
-  );
+  lake.material.colorNode = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45));
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
-  return (camera: T.Camera, time: number) => {
-    updateGrass(camera.position);
+  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean) => {
+    updateGrass(camera.position, renderer, grass);
     camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     lake.visible = waterBounds.some(box => frustum.intersectsBox(box));
-    lake.material.uniforms.time.value = time * 0.23;
   };
 }

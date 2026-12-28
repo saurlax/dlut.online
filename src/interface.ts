@@ -13,6 +13,7 @@ export function controls(id: Campus, current: Catalog, actions: {
   jump: (p: Position) => void;
   chat: (text: string) => void;
 }) {
+  const settings = element<HTMLDialogElement>("settings");
   const atlas = element<HTMLDialogElement>("atlas");
   const conversation = element<HTMLDialogElement>("conversation");
   const form = conversation.querySelector("form")!;
@@ -248,7 +249,7 @@ export function controls(id: Campus, current: Catalog, actions: {
       paper.center();
       void select(id);
       atlas.classList.add("raised");
-    } else {
+    } else if (dialog === conversation) {
       recent.replaceChildren();
       input.focus();
       messages.scrollTop = messages.scrollHeight;
@@ -264,8 +265,8 @@ export function controls(id: Campus, current: Catalog, actions: {
     atlas.classList.remove("raised", "folding");
   }
   atlas.oncancel = e => { e.preventDefault(); fold(); };
-  for (const dialog of [atlas, conversation]) {
-    const close = dialog === atlas ? fold : () => conversation.close();
+  for (const dialog of [atlas, conversation, settings]) {
+    const close = dialog === atlas ? fold : () => dialog.close();
     for (const button of dialog.querySelectorAll<HTMLButtonElement>(".close")) button.onclick = close;
     dialog.onclose = () => {
       if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
@@ -273,8 +274,8 @@ export function controls(id: Campus, current: Catalog, actions: {
     };
     dialog.onclick = e => {
       if (e.target === atlas) fold();
-      if (dialog === conversation) {
-        const b = conversation.getBoundingClientRect();
+      if (dialog !== atlas && e.target === dialog) {
+        const b = dialog.getBoundingClientRect();
         if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) close();
       }
     };
@@ -297,6 +298,8 @@ export function controls(id: Campus, current: Catalog, actions: {
       }
     };
   }
+  element<HTMLButtonElement>("settingsButton").disabled = false;
+  element("settingsButton").onclick = () => show(settings);
   element("mapButton").onclick = () => show(atlas);
   if (actions.multiplayer) {
     const chat = element("chatButton");
@@ -304,7 +307,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     chat.onclick = () => show(conversation);
   }
   addEventListener("keydown", e => {
-    if (e.repeat || e.isComposing || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.repeat || e.isComposing || settings.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "KeyF" && !atlas.open && !fullscreen.hidden) {
       e.preventDefault();
       fullscreen.click();
