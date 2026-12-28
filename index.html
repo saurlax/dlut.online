@@ -8,17 +8,43 @@
   </head>
   <body>
     <aside id="weather">
-      <strong id="conditions"></strong>
-      <button id="adjust" hidden aria-haspopup="dialog" aria-controls="climate">调整</button>
+      <div class="reading">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+        <strong id="conditions"></strong>
+        <button id="adjust" hidden aria-label="调整时间与天气" aria-haspopup="dialog" aria-controls="climate">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      </div>
       <div><span id="mode"></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>
     </aside>
-    <dialog id="climate" aria-label="时间与天气">
-      <header><strong>时间与天气</strong><button class="close" aria-label="完成调整">完成</button></header>
-      <label for="minutes">北京时间 <output id="hour" for="minutes"></output></label>
-      <button id="liveTime" aria-pressed="true">实时</button>
+    <dialog id="climate" aria-labelledby="climateTitle">
+      <header>
+        <h2 id="climateTitle">时间与天气</h2>
+        <svg class="horizon" viewBox="0 -14 240 61" aria-hidden="true">
+          <circle cx="158" cy="1" r="12"/><use href="#campusOutline"/>
+        </svg>
+        <button class="close" aria-label="关闭时间与天气">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+        </button>
+      </header>
+      <div class="clockRow">
+        <label for="minutes">北京时间</label>
+        <output id="hour" for="minutes"></output>
+        <button id="liveTime" aria-pressed="true" aria-label="实时校区时间">实时</button>
+      </div>
       <input type="range" id="minutes" min="0" max="1439" step="1">
-      <div id="presets" role="group" aria-label="天气"></div>
-      <button id="restore">恢复实时天气和时间</button>
+      <div class="ticks" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      <div id="presets" role="group" aria-label="天气">
+        <button aria-label="实时天气"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M26 14a10 10 0 0 0-18-4l-2 3m0-7v7h7M6 18a10 10 0 0 0 18 4l2-3m0 7v-7h-7"/></svg>实时</button>
+        <button data-code="0" data-clouds="0"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6"/><path d="M16 2v4m0 20v4M2 16h4m20 0h4M6 6l3 3m14 14 3 3M6 26l3-3M23 9l3-3"/></svg>晴</button>
+        <button data-code="2" data-clouds=".55"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 15a6 6 0 1 1 11-4M11 2v2m-8 0 2 2M1 12h2m15-6 2-2M10 26a5 5 0 0 1 0-10 8 8 0 0 1 15 2 4 4 0 0 1 0 8Z"/></svg>多云</button>
+        <button data-code="3" data-clouds="1"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 24a6 6 0 0 1 0-12 9 9 0 0 1 17 2 5 5 0 1 1 0 10Z"/></svg>阴</button>
+        <button data-code="45" data-clouds=".8"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 9h12m4 0h4M2 14h26M5 19h6m4 0h15M9 24h15"/></svg>雾</button>
+        <button data-code="61" data-clouds=".95"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 19a5 5 0 0 1 0-10 9 9 0 0 1 17 2 4 4 0 0 1 0 8ZM11 23l-2 4m8-4-3 6m9-6-2 4"/></svg>雨</button>
+        <button data-code="71" data-clouds=".9"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2v28M4 9l24 14M4 23 28 9M12 5l4 4 4-4m-8 22 4-4 4 4M5 14l5-1-1-5m14 16-1-5 5-1M5 18l5 1-1 5M23 8l-1 5 5 1"/></svg>雪</button>
+        <button data-code="80" data-clouds=".65"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12a6 6 0 1 1 11-5M10 1v2M2 5l2 1M10 21a5 5 0 0 1 0-10 8 8 0 0 1 15 2 4 4 0 0 1 0 8ZM14 25l-2 4m9-4-2 4"/></svg>阵雨</button>
+      </div>
+      <footer><button id="restore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>恢复实时天气和时间</button></footer>
     </dialog>
     <nav aria-label="校园">
       <button id="fullscreenButton" hidden aria-keyshortcuts="F">

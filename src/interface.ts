@@ -9,6 +9,7 @@ const element = <T extends HTMLElement = HTMLElement>(id: string) => document.ge
 
 export function controls(id: Campus, current: Catalog, actions: {
   multiplayer: boolean;
+  timePreview: () => "night" | "day" | undefined;
   pause: (paused: boolean) => void;
   viewpoint: () => Position & { yaw: number; pitch: number };
   jump: (p: Position, spawn: boolean) => void;
@@ -166,7 +167,8 @@ export function controls(id: Campus, current: Catalog, actions: {
     // Keep millimeter rounding inside the original walkable cell.
     const meters = (value: number) => String(Math.min(+value.toFixed(3), Math.floor(value) + 0.999));
     const params = new URLSearchParams({ campus, x: meters(x), z: meters(z) });
-    if (new URLSearchParams(location.search).get("time") === "night") params.set("time", "night");
+    const preview = actions.timePreview();
+    if (preview) params.set("time", preview);
     return params;
   }
   share.onclick = async () => {

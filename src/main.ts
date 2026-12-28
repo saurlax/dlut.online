@@ -34,7 +34,7 @@ const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
 const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map);
-observeWeather(id, multiplayer, query.get("time"), setSky);
+const timePreview = observeWeather(id, multiplayer, query.get("time"), setSky);
 const stream = campusStream(scene, map, shadow, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
@@ -59,7 +59,7 @@ if (query.has("x") || query.has("z")) {
 if (!multiplayer && arrival) Object.assign(position, arrival);
 
 const ui = controls(id, map, {
-  multiplayer,
+  multiplayer, timePreview,
   pause: view.pause,
   viewpoint() {
     return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };

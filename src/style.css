@@ -1,5 +1,6 @@
 @import "./atlas.css";
 @import "./settings.css";
+@import "./weather.css";
 :root {
   --font: "LXGW WenKai TC", system-ui, "Microsoft YaHei", sans-serif;
   font: 14px var(--font);
@@ -17,37 +18,6 @@ body {
   position: fixed; inset: var(--view-top) 0 auto; height: var(--view-height);
   margin: 0; overflow: hidden; background: #adc6cf;
 }
-#weather {
-  position: absolute; top: calc(18px + env(safe-area-inset-top)); left: var(--edge);
-  color: white; text-shadow: var(--shadow); font-size: 12px; line-height: 1.6;
-  font-variant-numeric: tabular-nums; pointer-events: none; user-select: none;
-}
-#adjust {
-  color: var(--author); text-shadow: var(--shadow); pointer-events: auto;
-  font-size: 14px; min-height: 36px; padding: 0 8px; margin-block: -6px;
-}
-#climate {
-  box-sizing: border-box; width: min(308px, 94vw); max-height: 92dvh;
-  margin: max(4dvh, env(safe-area-inset-top)) auto auto var(--edge);
-  background: #112830ee; color: white; border: 1px solid #ffffff47; border-radius: 16px;
-  padding: 12px 18px 16px; box-shadow: 0 12px 35px #061a2444;
-}
-body:has(#climate[open]) #weather { visibility: hidden }
-#climate .close { width: auto; min-width: 48px }
-#climate header { display: flex; justify-content: space-between; align-items: center; font-size: 17px; margin-bottom: 12px }
-#climate button { color: var(--author); padding: 0 8px; border-radius: 9px; font-size: 14px }
-#climate button:hover { background: #ffffff25 }
-#climate button[aria-pressed=true] { background: var(--author); color: #103b40 }
-#climate output { font-size: 20px; font-weight: 600; margin-left: 6px; font-variant-numeric: tabular-nums }
-#climate label { line-height: 40px }
-#liveTime { float: right; min-width: 58px }
-#minutes { display: block; width: 100%; padding: 0; margin: 0 0 8px; accent-color: var(--author); cursor: pointer }
-#minutes:focus-visible { outline: 2px solid var(--author) }
-#presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
-#presets button { background: #ffffff12; color: white }
-#restore { width: 100%; margin-top: 12px }
-#weather strong { font-size: 16px; white-space: pre }
-#weather a { color: inherit; pointer-events: auto; text-underline-offset: 2px }
 body > canvas { width: 100%; height: 100% }
 canvas { display: block; touch-action: none }
 button, input { font: inherit; color: inherit; border: 0; border-radius: 3px }
