@@ -1,6 +1,7 @@
 import * as T from "three/webgpu";
 import { WaterMesh } from "three/addons/objects/WaterMesh.js";
-import { uniform, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
+import { breeze, dampSoil, noise, rainfall, wetness } from "./atmosphere";
+import { materialColor, materialMetalness, materialRoughness, normalWorld, positionView, time, vec2, uniform, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
 import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
@@ -94,12 +95,38 @@ function grain(grass: T.Node<"float">) {
   const p = positionWorld.xz;
   const flecks = sample(tile, p.div(4)).r.sub(0.61);
   const patches = sample(tile, p.div(39)).r.sub(0.61);
-  return flecks.add(patches.mul(0.66)).mul(mix(0.48, 1.25, grass)).add(1);
+  const damp = dampSoil.mul(0.15).add(wetness.mul(0.24)).mul(snowCover.oneMinus());
+  return flecks.add(patches.mul(0.66)).mul(mix(0.48, 1.25, grass)).add(1).mul(damp.oneMinus());
 }
 
 export function terraceGrass(material: T.MeshStandardNodeMaterial) {
   material.roughness = 0.94;
   material.colorNode = mix(color(colors.grass), color(0xe4edf4), snowCover).mul(grain(float(1)));
+}
+
+// Ripples expand from a different point and phase in each world-space cell.
+function ripplesAt(scale: number) {
+  const uv = positionWorld.xz.mul(scale);
+  const cell = uv.floor().add(0.5).div(256);
+  const phase = sample(noise, cell).level(float(0)).a;
+  const point = sample(noise, cell.add(0.36)).level(float(0)).a;
+  const age = time.mul(1.38).add(phase.mul(4)).fract();
+  const r = uv.fract().sub(vec2(phase, point).mul(0.5).add(0.25)).length();
+  return smoothstep(0, 0.026, r.sub(age.mul(0.25)).abs()).oneMinus().mul(age.oneMinus()).mul(rainfall);
+}
+
+export function pavement(material: T.MeshStandardNodeMaterial) {
+  const pattern = sample(noise, positionWorld.xz.div(vec2(13, 9))).r.mul(0.76)
+    .add(sample(noise, positionWorld.xz.div(2)).g.mul(0.24));
+  const top = smoothstep(0.65, 0.95, normalWorld.y);
+  const cover = smoothstep(0.63, 1.08, snowCover.mul(0.85).add(pattern.mul(0.62))).mul(top);
+  const film = wetness.mul(top).mul(cover.oneMinus());
+  const pool = smoothstep(0.4, 0.61, pattern).mul(film);
+  const rings = ripplesAt(1.8).mul(pool).mul(smoothstep(4, 16, positionView.length()).oneMinus());
+  const road = materialColor.rgb.mul(film.mul(-0.34).add(1)).add(rings.mul(0.28));
+  material.colorNode = mix(road, color(0xe0edf7).mul(grain(float(0))), cover);
+  material.roughnessNode = mix(mix(materialRoughness, 0.38, film), 0.095, pool).add(rings.mul(0.25)).min(1);
+  material.metalnessNode = mix(materialMetalness, 0.26, pool);
 }
 
 function ripples() {
@@ -149,14 +176,16 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   lake.rotation.x = land.rotation.x;
   lake.position.copy(land.position);
   lake.position.y = -0.16;
-  lake.material.colorNode = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45));
+  const rings = ripplesAt(1.3).mul(smoothstep(6, 28, positionView.length()).oneMinus());
+  lake.material.colorNode = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45)).add(rings.mul(0.19));
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
   return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean) => {
+    lake.distortionScale.value = 0.24 + Math.min(1.6, breeze.value.length() * 0.1) + rainfall.value * 0.75;
     lake.sunColor.value.set(night ? 0x455e8d : 0xffe2a0);
     lake.waterColor.value.set(night ? 0x11263b : 0x327e78);
-    updateGrass(camera.position, renderer, grass);
+    updateGrass(camera.position, renderer, grass, night);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     lake.visible = waterBounds.some(box => frustum.intersectsBox(box));

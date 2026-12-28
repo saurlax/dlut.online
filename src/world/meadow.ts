@@ -1,3 +1,4 @@
+import { breeze } from "./atmosphere";
 import * as T from "three/webgpu";
 import type { Catalog } from "./catalog";
 import { elevationAt } from "./walking";
@@ -39,14 +40,16 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   blades.setAttribute("rootHeight", roots);
   const root = attribute("rootHeight", "float");
   const bladeHeight = positionLocal.y.sub(root).mul(snowCover.oneMinus());
-  material.positionNode = vec3(positionLocal.x.add(bladeHeight.mul(0.3).mul(gust)),
-    root.add(bladeHeight.mul(fade)), positionLocal.z);
+  const bend = breeze.mul(bladeHeight).mul(fade).mul(gust.mul(0.022).add(0.035));
+  material.positionNode = vec3(positionLocal.x.add(bend.x),
+    root.add(bladeHeight.mul(fade)), positionLocal.z.add(bend.y));
   const patch = new T.InstancedMesh(blades, material, roots.count);
   patch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(patch);
   const tuft = new T.Object3D();
   let lastX = Infinity, lastZ = Infinity;
-  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean) => {
+  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean, night: boolean) => {
+    material.color.setScalar(night ? 0.075 : 1 - 0.55 * snowCover.value);
     patch.visible = enabled && snowCover.value < 1;
     if (!patch.visible) return;
     if (gpu) renderer.compute(wind);

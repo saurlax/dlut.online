@@ -17,21 +17,65 @@ var campusLocations []byte
 
 type location struct{ Latitude, Longitude float64 }
 
+//go:embed weather-fields.json
+var weatherFields []byte
+
+type airQuality struct {
+	Time    int64    `json:"time"`
+	PM      *float64 `json:"pm2_5,omitempty"`
+	Aerosol *float64 `json:"aerosol_optical_depth,omitempty"`
+	Dust    *float64 `json:"dust,omitempty"`
+}
+
+type astronomy struct {
+	Sunrise []*int64   `json:"sunrise"`
+	Sunset  []*int64   `json:"sunset"`
+	Phase   []*float64 `json:"moon_phase"`
+}
+
 type conditions struct {
-	Time          int64    `json:"time"`
-	Temperature   *float64 `json:"temperature_2m"`
-	Code          *int     `json:"weather_code"`
-	Cloud         *int     `json:"cloud_cover"`
-	WindSpeed     *float64 `json:"wind_speed_10m,omitempty"`
-	WindDirection *float64 `json:"wind_direction_10m,omitempty"`
-	SnowDepth     *float64 `json:"snow_depth,omitempty"`
+	Interval                      int         `json:"interval,omitempty"`
+	WindGusts10m                  *float64    `json:"wind_gusts_10m,omitempty"`
+	Visibility                    *float64    `json:"visibility,omitempty"`
+	RelativeHumidity2m            *float64    `json:"relative_humidity_2m,omitempty"`
+	DewPoint2m                    *float64    `json:"dew_point_2m,omitempty"`
+	WetBulbTemperature2m          *float64    `json:"wet_bulb_temperature_2m,omitempty"`
+	CloudCoverLow                 *float64    `json:"cloud_cover_low,omitempty"`
+	CloudCoverMid                 *float64    `json:"cloud_cover_mid,omitempty"`
+	CloudCoverHigh                *float64    `json:"cloud_cover_high,omitempty"`
+	WindSpeed80m                  *float64    `json:"wind_speed_80m,omitempty"`
+	WindDirection80m              *float64    `json:"wind_direction_80m,omitempty"`
+	WindSpeed120m                 *float64    `json:"wind_speed_120m,omitempty"`
+	WindDirection120m             *float64    `json:"wind_direction_120m,omitempty"`
+	WindSpeed180m                 *float64    `json:"wind_speed_180m,omitempty"`
+	WindDirection180m             *float64    `json:"wind_direction_180m,omitempty"`
+	Precipitation                 *float64    `json:"precipitation,omitempty"`
+	Rain                          *float64    `json:"rain,omitempty"`
+	Showers                       *float64    `json:"showers,omitempty"`
+	Snowfall                      *float64    `json:"snowfall,omitempty"`
+	SoilMoisture0To1cm            *float64    `json:"soil_moisture_0_to_1cm,omitempty"`
+	SoilTemperature0cm            *float64    `json:"soil_temperature_0cm,omitempty"`
+	DirectNormalIrradianceInstant *float64    `json:"direct_normal_irradiance_instant,omitempty"`
+	DiffuseRadiationInstant       *float64    `json:"diffuse_radiation_instant,omitempty"`
+	ShortwaveRadiationInstant     *float64    `json:"shortwave_radiation_instant,omitempty"`
+	Cape                          *float64    `json:"cape,omitempty"`
+	BoundaryLayerHeight           *float64    `json:"boundary_layer_height,omitempty"`
+	Air                           *airQuality `json:"air,omitempty"`
+	Daily                         *astronomy  `json:"daily,omitempty"`
+	Time                          int64       `json:"time"`
+	Temperature                   *float64    `json:"temperature_2m"`
+	Code                          *int        `json:"weather_code"`
+	Cloud                         *int        `json:"cloud_cover"`
+	WindSpeed                     *float64    `json:"wind_speed_10m,omitempty"`
+	WindDirection                 *float64    `json:"wind_direction_10m,omitempty"`
+	SnowDepth                     *float64    `json:"snow_depth,omitempty"`
 }
 
 type weatherCache struct {
-	mu      sync.Mutex
-	url     string
-	current *conditions
-	retry   time.Time
+	mu          sync.Mutex
+	url, airURL string
+	current     *conditions
+	retry       time.Time
 }
 
 // Open-Meteo's WMO interpretation codes, also labeled in src/weather.ts.
@@ -44,18 +88,33 @@ func validWeatherCode(code int) bool {
 	return false
 }
 
-func (c *weatherCache) fetch() *conditions {
-	client := http.Client{Timeout: 6 * time.Second}
-	res, err := client.Get(c.url)
+func readForecast(url string, timeout time.Duration, dst any) bool {
+	client := http.Client{Timeout: timeout}
+	res, err := client.Get(url)
 	if err != nil {
-		return nil
+		return false
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil
+	return res.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(dst) == nil
+}
+
+func (c *weatherCache) fetch() *conditions {
+	var data struct {
+		Current conditions
+		Daily   *astronomy
 	}
-	var data struct{ Current conditions }
-	if json.NewDecoder(io.LimitReader(res.Body, 16384)).Decode(&data) != nil {
+	var air struct{ Current *airQuality }
+	var group sync.WaitGroup
+	if c.airURL != "" {
+		group.Go(func() {
+			if !readForecast(c.airURL, 2500*time.Millisecond, &air) {
+				air.Current = nil
+			}
+		})
+	}
+	ok := readForecast(c.url, 6*time.Second, &data)
+	group.Wait()
+	if !ok {
 		return nil
 	}
 	w := &data.Current
@@ -71,6 +130,10 @@ func (c *weatherCache) fetch() *conditions {
 	}
 	if w.SnowDepth != nil && *w.SnowDepth < 0 {
 		w.SnowDepth = nil
+	}
+	w.Daily = data.Daily
+	if a := air.Current; a != nil && a.Time >= w.Time-3600 && a.Time <= w.Time+900 {
+		w.Air = a
 	}
 	return w
 }
@@ -101,5 +164,13 @@ func (c *weatherCache) serve(r *core.RequestEvent) error {
 }
 
 func newWeather(loc location) *weatherCache {
-	return &weatherCache{url: fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%g&longitude=%g&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,snow_depth&wind_speed_unit=ms&timeformat=unixtime", loc.Latitude, loc.Longitude)}
+	var fields struct{ Current, Daily, Air string }
+	if err := json.Unmarshal(weatherFields, &fields); err != nil {
+		panic(err)
+	}
+	query := fmt.Sprintf("?latitude=%g&longitude=%g&timeformat=unixtime&current=", loc.Latitude, loc.Longitude)
+	return &weatherCache{
+		url:    "https://api.open-meteo.com/v1/forecast" + query + fields.Current + "&wind_speed_unit=ms&timezone=Asia/Shanghai&forecast_days=1&daily=" + fields.Daily,
+		airURL: "https://air-quality-api.open-meteo.com/v1/air-quality" + query + fields.Air,
+	}
 }

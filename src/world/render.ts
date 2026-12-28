@@ -1,5 +1,6 @@
 import * as T from "three/webgpu";
-import { instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
+import { breeze, dampSoil, density, mist, rainfall, skyLayers, wetness } from "./atmosphere";
+import { time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
@@ -56,47 +57,48 @@ export async function createView(map: Catalog) {
   const lampStrength = uniform(0);
   const lights = streetlights(map, lampStrength);
   const landscapeFrame = landscape(scene, map, sun, lights, gpu);
-  const drops = precipitation();
-  scene.add(sky, light, light.target, ambient, drops.sprite);
+  const clouds = skyLayers(sky, camera, light);
+  const rain = precipitation(false), snow = precipitation(true);
+  scene.add(sky, light, light.target, ambient, rain.sprite, snow.sprite);
   const strength = uniform(0.028);
   const threshold = uniform(2.2);
-  const velocity = new T.Vector3();
-  const viewVelocity = new T.Vector3();
-  const inverseView = new T.Quaternion();
-  const drift = new T.Vector3();
-  const span = new T.Vector3(24, 12, 24);
+  let weather: SkyState;
+  let elapsed = 0;
 
   function setSky(state: SkyState) {
-    const { night, clouds, fog, precipitation } = state;
-    if (night) sun.set(-0.78, 0.32, 0.44);
-    else sun.set(state.sun.x, Math.max(0.06, state.sun.y), state.sun.z);
-    sun.normalize();
-    sky.sunPosition.value.copy(sun);
-    sky.cloudCoverage.value = clouds;
-    sky.turbidity.value = 2.4 + clouds * 6;
-    sky.showSunDisc.value = 0.004 * (1 - clouds);
-    sky.visible = !night;
-    renderer.toneMappingExposure = night ? 0.82 : 0.41;
-    scene.background = night ? new T.Color(0x233459) : null;
-    const haze = scene.fog as T.FogExp2;
-    haze.color.set(night ? 0x293e66 : 0xd6dede);
-    haze.density = fog ? 0.009 : precipitation ? 0.003 : 0.00112 + clouds * 0.0006;
-    scene.environmentIntensity = night ? 0.035 : 0.22;
-    ambient.intensity = night ? 0.25 : 0.92;
-    light.color.set(night ? 0xabcaff : 0xffdeb0);
-    light.intensity = night ? 0.56 : 3.6 * (1 - clouds * 0.8) * Math.min(1, sun.y * 3);
+    weather = state;
+    const { night, twilight, haze, direct, diffuse, flux } = state;
+    clouds.set(state);
+    sky.sunPosition.value.copy(state.sun);
+    const source = night ? state.moon : state.sun;
+    sun.set(source.x, Math.max(0.06, source.y), source.z).normalize();
+    sky.turbidity.value = 2.4 + state.clouds * 3 + haze * 6;
+    sky.mieCoefficient.value = 0.00075 + haze * 0.002;
+    sky.showSunDisc.value = 0.004 * direct;
+    const amber = 1 - T.MathUtils.smoothstep(state.sun.y, 0, 0.28);
+    renderer.toneMappingExposure = 0.82 - twilight * (0.37 + flux * 0.08);
+    mist.value.set(0x293e66).lerp(new T.Color(0xd6dede).lerp(new T.Color(0xf5ad87), amber * 0.62)
+      .lerp(new T.Color(0xc6b399), haze * 0.7), twilight);
+    density.value = state.extinction;
+    const fog = scene.fog as T.FogExp2;
+    fog.color.copy(mist.value);
+    fog.density = density.value * 0.78;
+    scene.environmentIntensity = 0.045 + twilight * (0.12 + flux * 0.12);
+    ambient.intensity = 0.33 + twilight * (0.43 + diffuse * 0.88);
+    const moonlight = (1 - Math.cos(state.phase * Math.PI * 2)) * Math.max(0, state.moon.y);
+    light.color.set(0xabcaff).lerp(new T.Color(0xffeed3).lerp(new T.Color(0xff9554), amber), twilight);
+    light.intensity = night ? (0.14 + moonlight * 0.28) * (1 - state.clouds * 0.7)
+      : 4.3 * direct * twilight * Math.min(1, sun.y * 5);
+    light.shadow.radius = 1.5 + 2.5 * (1 - direct);
     light.position.copy(light.target.position).addScaledVector(sun, 420);
     light.shadow.needsUpdate = true;
-    lampStrength.value = night ? 1 : 0;
-    strength.value = night ? 0.105 : 0.028;
-    threshold.value = night ? 1 : 2.2;
-    drops.sprite.visible = !!precipitation;
-    if (precipitation === "snow") drops.size.value.setScalar(0.045);
-    else drops.size.value.set(0.009, 0.1);
-    const snow = precipitation === "snow";
-    const carry = snow ? 0.8 : 0.5;
-    velocity.set(state.wind.x * carry, snow ? -1.3 : -9, state.wind.z * carry);
+    lampStrength.value = 1 - T.MathUtils.smoothstep(twilight, 0.24, 0.75);
+    strength.value = 0.028 + lampStrength.value * 0.077;
+    threshold.value = 1 + twilight * 1.2;
     snowCover.value = Math.min(1, state.snowDepth / 0.08);
+    wetness.value = state.wetness;
+    dampSoil.value = state.moisture;
+    rainfall.value = state.rain;
   }
 
   // Only the reflection path allocates the extra normal/gloss attachment.
@@ -129,7 +131,8 @@ export async function createView(map: Catalog) {
     const base = reflection ? color.rgb.add(reflection.rgb) : color.rgb;
     const shaded = occlusion ? base.mul(occlusion.getTextureNode().r.mul(0.8).add(0.2)) : base;
     const glow = preset.bloom ? bloom(color, strength, 0.12, threshold) : null;
-    const hdr = glow ? shaded.add(glow.rgb) : shaded;
+    const veiled = clouds.groundFog(shaded, depth.r);
+    const hdr = glow ? veiled.add(glow.rgb) : veiled;
     const vignette = uv().sub(0.5).length().mul(0.58).pow(2).oneMinus();
     // Own the FXAA input explicitly so switching effects releases its full-size target.
     const input = rtt(renderOutput(vec4(hdr.mul(vignette), 1)), null, null, { depthBuffer: false });
@@ -173,25 +176,24 @@ export async function createView(map: Catalog) {
       light.position.copy(target).addScaledVector(sun, 420);
       light.shadow.needsUpdate = true;
     }
-    if (drops.sprite.visible) {
-      drops.sprite.position.copy(camera.position);
-      // Wrap a world-space particle field around the viewer without dragging it along during movement.
-      drift.addScaledVector(velocity, dt);
-      const phase = drops.offset.value.copy(drift).sub(camera.position);
-      phase.x = T.MathUtils.euclideanModulo(phase.x, span.x);
-      phase.y = T.MathUtils.euclideanModulo(phase.y, span.y);
-      phase.z = T.MathUtils.euclideanModulo(phase.z, span.z);
-      viewVelocity.copy(velocity).applyQuaternion(inverseView.copy(camera.quaternion).invert());
-      drops.rotation.value = Math.atan2(viewVelocity.x, -viewVelocity.y);
-    }
-    landscapeFrame(camera, renderer, current!.grass, !sky.visible);
+    elapsed += dt;
+    const pulse = (0.5 + 0.5 * Math.sin(elapsed * 1.24 + Math.sin(elapsed * 0.7))) ** 4;
+    const { wind, gust } = weather;
+    const speed = Math.hypot(wind.x, wind.z);
+    breeze.value.set(wind.x, wind.z).multiplyScalar(1 + pulse * gust / Math.max(speed, 1)).clampLength(0, 24);
+    clouds.move(weather, dt);
+    const quality = current!.scale < 1 ? 0.45 : current!.scale === 1 ? 0.75 : 1;
+    rain.move(camera, dt, weather.rain, quality);
+    snow.move(camera, dt, weather.snow, quality);
+    landscapeFrame(camera, renderer, current!.grass, weather.night);
     active.pipeline.render();
   }
   return { scene, camera, renderer, render, resize, lights, setSky, shadow: light.shadow, gpu };
 }
 
-function precipitation() {
-  const positions = new Float32Array(1800 * 3);
+function precipitation(snow: boolean) {
+  const count = snow ? 4600 : 7200;
+  const positions = new Float32Array(count * 3);
   for (let i = 0; i < positions.length; i += 3) {
     positions[i] = Math.random() * 24;
     positions[i + 1] = Math.random() * 12;
@@ -199,16 +201,35 @@ function precipitation() {
   }
   const offset = uniform(new T.Vector3());
   const rotation = uniform(0);
-  const size = uniform(new T.Vector2());
   const seed = instancedBufferAttribute<"vec3">(new T.InstancedBufferAttribute(positions, 3), "vec3");
-  const material = new T.SpriteNodeMaterial({
-    transparent: true, opacity: 0.58, depthWrite: false, color: 0xeaf6ff,
-  });
-  material.positionNode = seed.add(offset).mod(vec3(24, 12, 24)).sub(vec3(12, 3, 12));
+  const material = new T.SpriteNodeMaterial({ transparent: true, depthWrite: false, color: 0xeaf6ff });
+  const p = seed.add(offset).mod(vec3(24, 12, 24)).sub(vec3(12, 3, 12));
+  const phase = seed.x.mul(13).add(time.mul(seed.z.mul(0.05).add(1)));
+  material.positionNode = snow ? p.add(vec3(phase.sin(), phase.mul(2).cos().mul(0.26), phase.cos()).mul(0.28)) : p;
+  const variation = seed.y.mul(0.055).add(0.58);
   material.rotationNode = rotation;
-  material.scaleNode = size;
+  material.scaleNode = (snow ? vec2(0.057) : vec2(0.011, 0.21)).mul(variation);
+  const radius = uv().sub(0.5).length();
+  material.opacityNode = smoothstep(snow ? 0.16 : 0.04, 0.5, radius).oneMinus().mul(snow ? 0.97 : 0.65)
+    .mul(smoothstep(0.45, 1.8, p.length())).mul(smoothstep(8, 12, p.length()).oneMinus());
   const sprite = new T.Sprite(material);
-  sprite.count = positions.length / 3;
   sprite.frustumCulled = false;
-  return { sprite, offset, size, rotation };
+  const velocity = new T.Vector3(), drift = new T.Vector3(), inverse = new T.Quaternion();
+  const span = new T.Vector3(24, 12, 24);
+  function move(camera: T.Camera, dt: number, amount: number, quality: number) {
+    sprite.visible = amount > 0;
+    if (!sprite.visible) return;
+    sprite.count = Math.max(1, Math.round(count * amount * quality));
+    sprite.position.copy(camera.position);
+    const carry = snow ? 0.8 : 0.5;
+    velocity.set(breeze.value.x * carry, snow ? -1.15 : -7 - 4 * amount, breeze.value.y * carry);
+    drift.addScaledVector(velocity, dt);
+    const at = offset.value.copy(drift).sub(camera.position);
+    at.x = T.MathUtils.euclideanModulo(at.x, span.x);
+    at.y = T.MathUtils.euclideanModulo(at.y, span.y);
+    at.z = T.MathUtils.euclideanModulo(at.z, span.z);
+    velocity.applyQuaternion(inverse.copy(camera.quaternion).invert());
+    rotation.value = Math.atan2(velocity.x, -velocity.y);
+  }
+  return { sprite, move };
 }

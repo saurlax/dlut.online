@@ -4,7 +4,8 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
 import type { Streetlights } from "./lighting";
-import { terraceGrass } from "./ground";
+import { density, mist } from "./atmosphere";
+import { pavement, terraceGrass } from "./ground";
 import { Grove, trees } from "./trees";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -31,7 +32,8 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       const count = node.geometry.getAttribute("position").count;
       node.geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(count * 2), 2));
     }
-    if (horizon || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
+    const paved = /^(Road · |EPDM granules|Ivory edge|Graphite asphalt|Center line|Plaza granite|Granite inlay|Coral walkway)/.test(node.material.name);
+    if (horizon || paved || lights || node.material.name === "Terrace grass" || node.material.name.startsWith("Pixel exterior")) {
       const material = new T.MeshStandardNodeMaterial();
       T.MeshStandardMaterial.prototype.copy.call(material, node.material);
       node.material = material;
@@ -39,8 +41,8 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
     if (horizon) {
       const material: T.MeshStandardNodeMaterial = node.material;
       material.fog = false;
-      const haze = positionView.length().mul(-0.00028).exp().oneMinus();
-      material.colorNode = mix(materialColor, vec3(0.67, 0.73, 0.73), haze);
+      const haze = positionView.length().mul(density).mul(-0.45).exp().oneMinus();
+      material.colorNode = mix(materialColor, mist, haze);
       return;
     }
     node.castShadow = !building.surface && building.castShadow !== false;
@@ -64,6 +66,7 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       material.roughnessNode = mix(materialRoughness, 0.27, pane);
       material.metalnessNode = mix(materialMetalness, 0.56, pane);
     }
+    if (paved) pavement(node.material);
     lights?.(node.material);
   });
   return scene;

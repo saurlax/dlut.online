@@ -84,3 +84,51 @@ func TestWeatherRefresh(t *testing.T) {
 		t.Fatal("served expired weather")
 	}
 }
+
+func TestCampusAtmosphere(t *testing.T) {
+	now := time.Unix(1800000000, 0)
+	for _, tc := range []struct {
+		name, air string
+		valid     bool
+	}{
+		{"fresh", `{"current":{"time":1799998200,"pm2_5":12,"aerosol_optical_depth":0.12,"dust":0}}`, true},
+		{"expired", `{"current":{"time":1799992800,"pm2_5":140}}`, false},
+		{"unavailable", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var airCalls atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/air" {
+					airCalls.Add(1)
+					if tc.air == "" {
+						w.WriteHeader(503)
+						return
+					}
+					fmt.Fprint(w, tc.air)
+					return
+				}
+				fmt.Fprint(w, `{"current":{"time":1800000000,"interval":900,"temperature_2m":0,"weather_code":61,"cloud_cover":82,"cloud_cover_low":55,"wind_gusts_10m":12,"rain":0.45,"snowfall":0.1,"visibility":1350,"direct_normal_irradiance_instant":0},"daily":{"moon_phase":[0.7]}}`)
+			}))
+			defer upstream.Close()
+			c := weatherCache{url: upstream.URL, airURL: upstream.URL + "/air"}
+			var group sync.WaitGroup
+			for range 4 {
+				group.Go(func() {
+					w, _ := c.get(now)
+					if w == nil || w.Interval != 900 || w.Rain == nil || *w.Rain != 0.45 || w.Snowfall == nil || *w.Snowfall != 0.1 ||
+						w.DirectNormalIrradianceInstant == nil || *w.DirectNormalIrradianceInstant != 0 || w.Daily == nil || len(w.Daily.Phase) != 1 || w.Daily.Phase[0] == nil || *w.Daily.Phase[0] != 0.7 {
+						t.Error("missing weather or lunar phase")
+						return
+					}
+					if (w.Air != nil) != tc.valid || tc.valid && (w.Air.PM == nil || *w.Air.PM != 12) {
+						t.Error("incorrect air quality")
+					}
+				})
+			}
+			group.Wait()
+			if airCalls.Load() != 1 {
+				t.Error("concurrent air refreshes")
+			}
+		})
+	}
+}

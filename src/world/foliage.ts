@@ -1,3 +1,4 @@
+import { breeze } from "./atmosphere";
 import * as T from "three/webgpu";
 
 import { positionLocal, time, uv, vec2, vec3 } from "three/tsl";
@@ -61,6 +62,7 @@ export function foliage(kind: "leaf" | "willow" | "needle" | "sedge") {
   const phase = positionLocal.xz.dot(vec2(0.6, 0.23)).add(time.mul(1.7));
   const tip = hanging ? uv().y.oneMinus() : uv().y;
   const sway = phase.sin().mul(0.028).add(phase.mul(2.7).sin().mul(0.012));
-  material.positionNode = positionLocal.add(vec3(tip.mul(tip).mul(sway), 0, 0));
+  const bend = breeze.mul(tip.mul(tip)).mul(sway.add(0.044)).mul(0.18);
+  material.positionNode = positionLocal.add(vec3(bend.x, 0, bend.y));
   return material;
 }

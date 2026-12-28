@@ -53,4 +53,4 @@ DLUT Online 支持三个校区的第一人称漫游，按部署方式自动进�
 
 **多人模式** 将 `server`（Windows 下为 `server.exe`）与 `dist/` 放在同一工作目录，在该目录执行 `./server serve --http=127.0.0.1:8415`。可用 `--dist` 和 `--dir` 指定站点与数据目录。持久化保存默认的 `.local/pb_data_3d/`，其中含数据库和游客密钥。反向代理需转发天气接口的普通 HTTP 请求，保留地图索引的 `X-DLUT-Multiplayer` 响应头，并支持 HTTPS 和 `/api/game/{campus}` 的 WebSocket 升级。
 
-单人模式的浏览器或多人模式的 Go 服务需要能访问 `https://api.open-meteo.com`。免费接口适用于[非商业用途](https://open-meteo.com/en/terms)。
+单人模式的浏览器或多人模式的 Go 服务需要能访问 `https://api.open-meteo.com` 和 `https://air-quality-api.open-meteo.com`。免费接口适用于[非商业用途](https://open-meteo.com/en/terms)。
