@@ -182,12 +182,12 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
-  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean) => {
+  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean, ultra: boolean) => {
     lake.distortionScale.value = (0.24 + Math.min(1.6, breeze.value.length() * 0.1) + rainfall.value * 0.75)
       * (1 - lakeFreeze.value ** 3);
     lake.sunColor.value.set(night ? 0x455e8d : 0xffe2a0);
     lake.waterColor.value.set(night ? 0x11263b : 0x327e78);
-    updateGrass(camera.position, renderer, grass, night);
+    updateGrass(camera.position, renderer, grass, night, ultra);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     lake.visible = waterBounds.some(box => frustum.intersectsBox(box));

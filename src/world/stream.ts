@@ -1,3 +1,4 @@
+import type { Preset } from "../quality";
 import * as T from "three/webgpu";
 import { materialColor, materialRoughness, materialMetalness, mix, positionView, smoothstep, vec3 } from "three/tsl";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -184,17 +185,19 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
   }
 
   let last = -Infinity;
-  return (camera: T.PerspectiveCamera, now: number, range: number) => {
+  return (camera: T.PerspectiveCamera, now: number, preset: Preset) => {
     if (now - last < 120) return;
     last = now;
+    const range = preset.ultra ? 120 : preset.volume ? 26 : preset.grass ? 12 : 0;
+    const detailDistance = preset.ultra ? 300 : 45;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const queue: { region: Region; tier: Tier }[] = [];
     for (const region of regions) {
       const { base, near, bounds, shell } = region;
       const distance = bounds.distanceToPoint(camera.position);
-      if (base?.group instanceof Grove && (distance < 40 || base.group.hasDetail)) {
-        if (distance >= 40) base.group.hasDetail = false;
+      if (base?.group instanceof Grove && (distance < range + 14 || base.group.hasDetail)) {
+        if (distance >= range + 14) base.group.hasDetail = false;
         for (const update of base.group.updates) if (update(camera.position, range)) shadows.needsUpdate = true;
       }
       const visible = frustum.intersectsSphere(bounds);
@@ -214,7 +217,7 @@ export function campusStream(scene: T.Scene, map: Catalog, shadows: T.Directiona
       let target = base;
       if (near && shell) {
         const meters = shell.geometry.boundingBox!.distanceToPoint(camera.position);
-        const close = meters < (region.wanted === near ? 70 : 45);
+        const close = meters < detailDistance + (region.wanted === near ? 25 : 0);
         if (close && !near.failed && (visible || meters < 12 || region.wanted === near)) {
           target = near;
         } else if (!close && (near.group || near.failed)) {

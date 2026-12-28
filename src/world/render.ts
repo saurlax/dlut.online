@@ -1,10 +1,12 @@
 import * as T from "three/webgpu";
 import { lakeFreeze, snowCover, breeze, dampSoil, density, mist, rainfall, skyLayers, wetness } from "./atmosphere";
-import { cameraPosition, time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
+import { velocity, cameraPosition, time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
+import { traa } from "three/addons/tsl/display/TRAANode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { pixelRatio, type Preset } from "../quality";
 import type { SkyState } from "../weather";
@@ -53,7 +55,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   let changed = true, age = 0;
   function reflectSky(dt: number) {
     age += dt;
-    if (environment && (age < 0.6 || (!changed && (!current?.volume || age < 18)))) return;
+    if (!current?.ultra && environment && (age < 0.6 || (!changed && (!current?.volume || age < 18)))) return;
     const disc = sky.showSunDisc.value;
     try {
       sky.showSunDisc.value = 0;
@@ -83,6 +85,18 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   const lights = streetlights(map, lampStrength);
   const landscapeFrame = landscape(scene, map, sun, lights, gpu);
   const clouds = skyLayers(sky, camera, light, new T.Vector3(map.width / 2, 0, map.height / 2));
+  // Keep the standard light intact. Resizing a live depth attachment breaks WebGL2 bindings.
+  const cinema = new T.DirectionalLight();
+  Object.assign(cinema, { colorNode: clouds.colorNode });
+  cinema.target = light.target;
+  cinema.castShadow = true;
+  cinema.shadow.mapSize.setScalar(4096);
+  cinema.shadow.normalBias = 0.035;
+  cinema.shadow.bias = -0.00004;
+  cinema.shadow.camera.far = 1100;
+  const cascades = new CSMShadowNode(cinema, { cascades: 4, maxFar: 300, lightMargin: 420 });
+  cascades.fade = true;
+  Object.assign(cinema.shadow, { shadowNode: cascades });
   const cover = shelter(map, scene);
   const rain = precipitation(false, cover), snow = precipitation(true, cover);
   scene.add(sky, light, light.target, ambient, rain.sprite, snow.sprite);
@@ -133,10 +147,11 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   // Only the reflection path allocates the extra normal/gloss attachment.
   function effects(preset: Preset) {
     const world = pass(scene, camera);
+    const motion: Record<string, T.Node> = preset.ultra ? { velocity } : {};
     if (preset.ssr) {
       const gloss = metalness.greaterThan(0.1).select(roughness.oneMinus(), 0);
-      world.setMRT(mrt({ output, surface: vec4(normalView, gloss) }));
-    }
+      world.setMRT(mrt({ output, surface: vec4(normalView, gloss), ...motion }));
+    } else if (preset.ultra) world.setMRT(mrt({ output, velocity }));
     const color = world.getTextureNode();
     const depth = world.getTextureNode("depth");
     const surface = preset.ssr ? world.getTextureNode("surface") : null;
@@ -144,8 +159,8 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
       metalnessNode: surface.a, roughnessNode: surface.a.oneMinus(), camera,
     });
     if (reflection) {
-      reflection.resolutionScale = 0.5;
-      reflection.quality.value = 0.5;
+      reflection.resolutionScale = preset.ultra ? 1 : 0.5;
+      reflection.quality.value = preset.ultra ? 1 : 0.5;
       reflection.maxDistance.value = 45;
       reflection.intensity.value = 0.35;
     }
@@ -154,8 +169,8 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     if (occlusion) {
       occlusion.radius.value = 3;
       occlusion.thickness.value = 2;
-      occlusion.samples.value = 8;
-      occlusion.resolutionScale = 0.5;
+      occlusion.samples.value = preset.ultra ? 32 : 8;
+      occlusion.resolutionScale = preset.ultra ? 1 : 0.5;
     }
     const base = reflection ? color.rgb.add(reflection.rgb) : color.rgb;
     const shaded = occlusion ? base.mul(occlusion.getTextureNode().r.mul(0.8).add(0.2)) : base;
@@ -165,12 +180,14 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     const vignette = uv().sub(0.5).length().mul(0.58).pow(2).oneMinus();
     // Own the FXAA input explicitly so switching effects releases its full-size target.
     const input = rtt(renderOutput(vec4(hdr.mul(vignette), 1)), null, null, { depthBuffer: false });
-    const pipeline = new T.RenderPipeline(renderer, fxaa(input));
+    const temporal = preset.ultra ? traa(input, depth, world.getTextureNode("velocity"), camera) : null;
+    const pipeline = new T.RenderPipeline(renderer, temporal ?? fxaa(input));
     pipeline.outputColorTransform = false;
     return {
       pipeline,
       dispose() {
         pipeline.dispose();
+        temporal?.dispose();
         input.dispose();
         glow?.dispose();
         occlusion?.dispose();
@@ -186,11 +203,19 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     camera.fov = camera.aspect < 1 ? 82 : 70;
     camera.updateProjectionMatrix();
     renderer.setDrawingBufferSize(width, height, pixelRatio(preset, width, height));
+    if (preset.ultra) {
+      cascades.maxFar = preset.shadow;
+      if (cascades.camera) cascades.updateFrustums();
+    }
     if (preset === current) return;
-    if (!current || current.volume !== preset.volume || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
+    if (preset.ultra !== !!current?.ultra) {
+      scene.remove(preset.ultra ? light : cinema);
+      scene.add(preset.ultra ? cinema : light);
+    }
+    if (!current || current.ultra !== preset.ultra || current.volume !== preset.volume || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
       active?.dispose();
       changed = true;
-      clouds.quality(preset.volume);
+      clouds.quality(preset.volume, preset.ultra);
       active = effects(preset);
     }
     current = preset;
@@ -207,6 +232,11 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
       light.position.copy(target).addScaledVector(sun, 420);
       light.shadow.needsUpdate = true;
     }
+    if (current!.ultra) {
+      cinema.position.copy(light.position);
+      cinema.color.copy(light.color);
+      cinema.intensity = light.intensity;
+    }
     elapsed += dt;
     const pulse = (0.5 + 0.5 * Math.sin(elapsed * 1.24 + Math.sin(elapsed * 0.7))) ** 4;
     const { wind, gust } = weather;
@@ -221,7 +251,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     const quality = current!.scale < 1 ? 0.45 : current!.scale === 1 ? 0.75 : 1;
     rain.move(camera, dt, weather.rain, quality);
     snow.move(camera, dt, weather.snow, quality);
-    landscapeFrame(camera, renderer, current!.grass, weather.night);
+    landscapeFrame(camera, renderer, current!.grass, weather.night, current!.ultra);
     active.pipeline.render();
   }
   return { scene, camera, renderer, render, resize, lights, setSky, shadow: light.shadow, gpu };

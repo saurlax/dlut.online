@@ -1,12 +1,13 @@
 const presets = [
-  { label: "低", volume: false, scale: 0.75, limit: 1280, shadow: 80, grass: false, bloom: false, ao: false, ssr: false },
-  { label: "中", volume: false, scale: 1, limit: 1600, shadow: 130, grass: true, bloom: true, ao: false, ssr: false },
-  { label: "高", volume: true, scale: 1.5, limit: 2048, shadow: 190, grass: true, bloom: true, ao: true, ssr: true },
+  { label: "低", ultra: false, volume: false, scale: 0.75, limit: 1280, shadow: 80, grass: false, bloom: false, ao: false, ssr: false },
+  { label: "中", ultra: false, volume: false, scale: 1, limit: 1600, shadow: 130, grass: true, bloom: true, ao: false, ssr: false },
+  { label: "高", ultra: false, volume: true, scale: 1.5, limit: 2048, shadow: 190, grass: true, bloom: true, ao: true, ssr: true },
+  { label: "极高", ultra: true, volume: true, scale: 2, limit: 7680, shadow: 300, grass: true, bloom: true, ao: true, ssr: true },
 ];
 export type Preset = typeof presets[number];
 
 export function pixelRatio(preset: Preset, width: number, height: number) {
-  return Math.min(devicePixelRatio, preset.scale, preset.limit / Math.max(width, height));
+  return Math.min(preset.ultra ? preset.scale : Math.min(devicePixelRatio, preset.scale), preset.limit / Math.max(width, height));
 }
 
 const budget = 1000 / 30;
@@ -125,10 +126,10 @@ export function graphics(gpu: boolean, preference: string, resize: () => void, r
       ? load + "% · " + cost.toFixed(1) + " 毫秒" : "采样中…";
     let capacity = limit === null ? "待检测" : limit < 0 ? "低档仍超预算" : options[limit].label + "档";
     if (cost && load <= 100 && (limit === null || level > limit)) {
-      capacity = level === 2 ? "高档" : "至少" + p.label + "档";
+      capacity = p.ultra ? "极高档" : "至少" + p.label + "档";
     }
     if (load > 100 && (limit === null || level <= limit)) {
-      if (options.slice(level + 1).some(higher => mayBeCheaper(higher, p))) {
+      if (options.slice(level + 1, 3).some(higher => mayBeCheaper(higher, p))) {
         if (limit === level) capacity = "待重测";
       } else {
         capacity = level === 0 ? "低档仍超预算" : "低于" + p.label + "档";

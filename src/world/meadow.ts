@@ -10,6 +10,7 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   const { width, height } = map;
   const radius = 10;
   const samples = 16;
+  const denseSamples = samples * 4;
   const vertices: number[] = [], colors: number[] = [];
   const random = T.MathUtils.seededRandom;
   random(802);
@@ -36,7 +37,7 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   const gust = gpu ? texture(field, positionLocal.xz.div(16)).level(float(0)).r.sub(0.5).mul(2)
     : positionLocal.x.add(positionLocal.z).add(time.mul(2)).sin();
   const fade = smoothstep(4, 8, positionLocal.distance(cameraPosition)).oneMinus();
-  const roots = new T.InstancedBufferAttribute(new Float32Array((2 * radius) ** 2 * samples), 1);
+  const roots = new T.InstancedBufferAttribute(new Float32Array((2 * radius) ** 2 * denseSamples), 1);
   blades.setAttribute("rootHeight", roots);
   const root = attribute("rootHeight", "float");
   const bladeHeight = positionLocal.y.sub(root).mul(snowCover.oneMinus());
@@ -47,15 +48,17 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   patch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   scene.add(patch);
   const tuft = new T.Object3D();
-  let lastX = Infinity, lastZ = Infinity;
-  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean, night: boolean) => {
+  let lastX = Infinity, lastZ = Infinity, lastSamples = 0;
+  return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean, night: boolean, ultra: boolean) => {
     material.color.setScalar(night ? 0.075 : 1 - 0.55 * snowCover.value);
     patch.visible = enabled && snowCover.value < 1;
     if (!patch.visible) return;
     if (gpu) renderer.compute(wind);
     const cx = Math.round(position.x / 3) * 3;
     const cz = Math.round(position.z / 3) * 3;
-    if (cx === lastX && cz === lastZ) return;
+    const density = ultra ? denseSamples : samples;
+    if (cx === lastX && cz === lastZ && density === lastSamples) return;
+    lastSamples = density;
     lastX = cx;
     lastZ = cz;
     let count = 0;
@@ -64,7 +67,7 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
         const cell = z * width + x;
         if (!lawn[cell]) continue;
         random(cell);
-        for (let j = 0; j < samples; j++) {
+        for (let j = 0; j < density; j++) {
           const h = 0.06 + random() * 0.085;
           const px = x + random(), pz = z + random();
           tuft.position.set(px, elevationAt(map, px, pz) - 0.008, pz);
