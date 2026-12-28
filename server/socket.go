@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,7 +16,7 @@ type command struct {
 	Revision      int
 	X, Z, Yaw, MS float64
 	Run           bool
-	Text, SDP     string
+	Text          string
 }
 
 type packet struct {
@@ -26,14 +25,12 @@ type packet struct {
 	Players []player `json:"players,omitempty"`
 	Name    string   `json:"name,omitempty"`
 	Text    string   `json:"text,omitempty"`
-	SDP     string   `json:"sdp,omitempty"`
 }
 
 type client struct {
 	player
 	socket                       *websocket.Conn
 	events                       chan packet
-	rtc                          transport
 	lastMove, nextJump, nextChat time.Time
 	credit                       float64
 }
@@ -73,7 +70,6 @@ func (r *room) connect(e *core.RequestEvent, number uint32) error {
 		delete(r.members, c)
 		r.Unlock()
 		ws.Close()
-		c.rtc.close()
 	}()
 	ws.SetReadLimit(16384)
 	ws.SetReadDeadline(time.Now().Add(45 * time.Second))
@@ -83,7 +79,6 @@ func (r *room) connect(e *core.RequestEvent, number uint32) error {
 	go r.write(c, done)
 	start := time.Now()
 	count := 0
-	offered := false
 	for {
 		var m command
 		if ws.ReadJSON(&m) != nil {
@@ -103,20 +98,6 @@ func (r *room) connect(e *core.RequestEvent, number uint32) error {
 			r.input(c, m, now)
 		case "chat":
 			r.chat(c, m.Text, now)
-		case "offer":
-			if offered {
-				continue
-			}
-			offered = true
-			answer, err := c.rtc.negotiate(m.SDP)
-			if err != nil {
-				c.rtc.close()
-				c.queue(packet{Type: "fallback"})
-				continue
-			}
-			c.queue(packet{Type: "answer", SDP: answer})
-		case "fallback":
-			c.rtc.close()
 		}
 	}
 }
@@ -140,15 +121,6 @@ func (r *room) write(c *client, done <-chan struct{}) {
 				}
 			}
 			p = r.snapshot(c, tick)
-			if dc := c.rtc.channel.Load(); dc != nil {
-				data, err := json.Marshal(p)
-				if err != nil {
-					return
-				}
-				if len(data) < 16000 && dc.BufferedAmount() < 32768 && dc.SendText(string(data)) == nil {
-					continue
-				}
-			}
 		}
 		c.socket.SetWriteDeadline(time.Now().Add(4 * time.Second))
 		if c.socket.WriteJSON(p) != nil {
