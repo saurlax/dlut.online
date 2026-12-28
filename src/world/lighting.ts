@@ -3,8 +3,8 @@ import { materialColor, materialEmissive, positionWorld, smoothstep, texture as 
 import type { Catalog } from "./catalog";
 
 // Bake overlapping pools once, keeping the cost independent of the number of streetlights.
-export function streetlights(map: Catalog, night: boolean) {
-  if (!night || !map.lamps?.length) return;
+export function streetlights(map: Catalog, strength: T.UniformNode<"float">) {
+  if (!map.lamps?.length) return;
   const canvas = document.createElement("canvas");
   canvas.width = map.width;
   canvas.height = map.height;
@@ -33,7 +33,8 @@ export function streetlights(map: Catalog, night: boolean) {
     const falloff = smoothstep(2.5, 9, positionWorld.y).oneMinus();
     const paint = material.colorNode ? (material.colorNode as T.Node<"vec4">).rgb : materialColor;
     const glow = paint.mul(vec3(1.42, 0.99, 0.65)).mul(pool).mul(falloff).mul(paint.g.mul(0.44).oneMinus());
-    material.emissiveNode = materialEmissive.add(glow);
+    const base = material.name === "Lamp diffuser" ? materialEmissive.mul(strength) : materialEmissive;
+    material.emissiveNode = base.add(glow.mul(strength));
   };
 }
 

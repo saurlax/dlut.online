@@ -125,7 +125,7 @@ function ripples() {
   return texture;
 }
 
-export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: boolean, lights: Streetlights, gpu: boolean) {
+export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: Streetlights, gpu: boolean) {
   const { texture, waterBounds, lawn } = groundMap(map);
   const updateGrass = meadow(scene, map, lawn, gpu);
   const plane = new T.PlaneGeometry(map.width, map.height);
@@ -141,8 +141,8 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: b
   land.receiveShadow = true;
   const lake = new WaterMesh(plane, {
     size: 19,
-    waterNormals: ripples(), sunDirection: sun, sunColor: night ? 0x455e8d : 0xffe2a0,
-    waterColor: night ? 0x11263b : 0x327e78, distortionScale: 0.72,
+    waterNormals: ripples(), sunDirection: sun, sunColor: 0xffe2a0,
+    waterColor: 0x327e78, distortionScale: 0.72,
   });
   lake.rotation.x = land.rotation.x;
   lake.position.copy(land.position);
@@ -151,7 +151,9 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, night: b
   scene.add(land, lake);
   const frustum = new T.Frustum();
   const projection = new T.Matrix4();
-  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean) => {
+  return (camera: T.Camera, renderer: T.WebGPURenderer, grass: boolean, night: boolean) => {
+    lake.sunColor.value.set(night ? 0x455e8d : 0xffe2a0);
+    lake.waterColor.value.set(night ? 0x11263b : 0x327e78);
     updateGrass(camera.position, renderer, grass);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);

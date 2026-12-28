@@ -1,8 +1,15 @@
 # 游客与多人通信
 
-## 会话与身份
+## 单人模式与多人模式
 
-Go 托管地图索引时返回 `X-DLUT-Multiplayer: 1`，客户端据此显示聊天入口并建立联机连接。静态托管时默认单机，隐藏聊天并停用回车快捷键，跳过 WebSocket 初始化。
+[客户端](../src/main.ts)根据地图索引响应选择模式，左上角显示当前模式与[校区天气](rendering.md#校区时间与天气)。
+
+- 单人模式是静态站点的唯一模式。浏览器本地处理移动和传送，直接请求 Open-Meteo，跳过 Go 接口和 WebSocket，隐藏聊天并停用回车快捷键。
+- 多人模式由 Go 托管索引时返回的 `X-DLUT-Multiplayer: 1` 启用。客户端显示聊天入口并建立联机连接，天气只从同源的 `GET /api/game/{campus}/weather` 获取。断线时保留多人模式。
+
+[天气服务](../server/weather.go)按校区在进程内缓存 15 分钟。同一校区的并发请求共享一次刷新。成功响应的 `current` 包含 Unix 秒数 `time`、摄氏温度 `temperature_2m`、WMO 天气码 `weather_code` 和云量百分比 `cloud_cover`。响应的 `refreshAt` 是下一次刷新时间的 Unix 毫秒值，供同校区客户端对齐请求。刷新失败后一分钟内沿用距观测时间不足一小时的缓存，无有效缓存时返回 503。
+
+## 会话与身份
 
 [PocketBase 路由](../server/main.go)在 `/api/game/{campus}` 接受同源 WebSocket 连接。每条连接代表一名游客，连接断开后移除。校区之间隔离位置快照和聊天。
 

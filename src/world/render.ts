@@ -1,16 +1,17 @@
 import * as T from "three/webgpu";
-import { mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
+import { instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { pixelRatio, type Preset } from "../quality";
+import type { SkyState } from "../weather";
 import type { Catalog } from "./catalog";
 import { streetlights } from "./lighting";
 import { landscape } from "./ground";
 
-export async function createView(map: Catalog, night: boolean) {
+export async function createView(map: Catalog) {
   const renderer = new T.WebGPURenderer({ powerPreference: "high-performance" });
   await renderer.init();
   const gpu = renderer.coordinateSystem === T.WebGPUCoordinateSystem;
@@ -51,17 +52,46 @@ export async function createView(map: Catalog, night: boolean) {
   light.shadow.normalBias = 0.12;
   light.shadow.bias = -0.00015;
   light.shadow.radius = 2;
-  scene.add(sky, light, light.target, new T.HemisphereLight(0xd3ebff, 0xffd7b1, night ? 0.25 : 0.92));
-  if (night) {
-    sky.visible = false;
-    scene.background = new T.Color(0x233459);
-    scene.fog.color.set(0x293e66);
-    scene.environmentIntensity = 0.035;
-    light.color.set(0xabcaff);
-    light.intensity = 0.56;
+  const ambient = new T.HemisphereLight(0xd3ebff, 0xffd7b1);
+  const lampStrength = uniform(0);
+  const lights = streetlights(map, lampStrength);
+  const landscapeFrame = landscape(scene, map, sun, lights, gpu);
+  const drops = precipitation();
+  scene.add(sky, light, light.target, ambient, drops.sprite);
+  const strength = uniform(0.028);
+  const threshold = uniform(2.2);
+  let fallingSpeed = 0;
+
+  function setSky(state: SkyState) {
+    const { night, clouds, fog, precipitation } = state;
+    if (night) sun.set(-0.78, 0.32, 0.44);
+    else sun.set(state.sun.x, Math.max(0.06, state.sun.y), state.sun.z);
+    sun.normalize();
+    sky.sunPosition.value.copy(sun);
+    sky.cloudCoverage.value = clouds;
+    sky.turbidity.value = 2.4 + clouds * 6;
+    sky.showSunDisc.value = 0.004 * (1 - clouds);
+    sky.visible = !night;
+    renderer.toneMappingExposure = night ? 0.82 : 0.41;
+    scene.background = night ? new T.Color(0x233459) : null;
+    const haze = scene.fog as T.FogExp2;
+    haze.color.set(night ? 0x293e66 : 0xd6dede);
+    haze.density = fog ? 0.009 : precipitation ? 0.003 : 0.00112 + clouds * 0.0006;
+    scene.environmentIntensity = night ? 0.035 : 0.22;
+    ambient.intensity = night ? 0.25 : 0.92;
+    light.color.set(night ? 0xabcaff : 0xffdeb0);
+    light.intensity = night ? 0.56 : 3.6 * (1 - clouds * 0.8) * Math.min(1, sun.y * 3);
+    light.position.copy(light.target.position).addScaledVector(sun, 420);
+    light.shadow.needsUpdate = true;
+    lampStrength.value = night ? 1 : 0;
+    strength.value = night ? 0.105 : 0.028;
+    threshold.value = night ? 1 : 2.2;
+    drops.sprite.visible = !!precipitation;
+    if (precipitation === "snow") drops.size.value.setScalar(0.045);
+    else drops.size.value.set(0.009, 0.1);
+    fallingSpeed = precipitation === "snow" ? 1.3 : 9;
   }
-  const lights = streetlights(map, night);
-  const landscapeFrame = landscape(scene, map, sun, night, lights, gpu);
+
   // Only the reflection path allocates the extra normal/gloss attachment.
   function effects(preset: Preset) {
     const world = pass(scene, camera);
@@ -91,7 +121,7 @@ export async function createView(map: Catalog, night: boolean) {
     }
     const base = reflection ? color.rgb.add(reflection.rgb) : color.rgb;
     const shaded = occlusion ? base.mul(occlusion.getTextureNode().r.mul(0.8).add(0.2)) : base;
-    const glow = preset.bloom ? bloom(color, night ? 0.105 : 0.028, 0.12, night ? 1 : 2.2) : null;
+    const glow = preset.bloom ? bloom(color, strength, 0.12, threshold) : null;
     const hdr = glow ? shaded.add(glow.rgb) : shaded;
     const vignette = uv().sub(0.5).length().mul(0.58).pow(2).oneMinus();
     // Own the FXAA input explicitly so switching effects releases its full-size target.
@@ -129,15 +159,40 @@ export async function createView(map: Catalog, night: boolean) {
     light.shadow.needsUpdate = true;
   }
 
-  function render(target: T.Vector3) {
+  function render(target: T.Vector3, dt: number) {
     sky.position.copy(camera.position);
     if (light.target.position.distanceTo(target) > 12) {
       light.target.position.copy(target);
       light.position.copy(target).addScaledVector(sun, 420);
       light.shadow.needsUpdate = true;
     }
-    landscapeFrame(camera, renderer, current!.grass);
+    if (drops.sprite.visible) {
+      drops.sprite.position.copy(camera.position);
+      drops.offset.value = (drops.offset.value + dt * fallingSpeed) % 12;
+    }
+    landscapeFrame(camera, renderer, current!.grass, !sky.visible);
     active.pipeline.render();
   }
-  return { scene, camera, renderer, render, resize, lights, shadow: light.shadow, gpu };
+  return { scene, camera, renderer, render, resize, lights, setSky, shadow: light.shadow, gpu };
+}
+
+function precipitation() {
+  const positions = new Float32Array(1800 * 3);
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] = Math.random() * 24 - 12;
+    positions[i + 1] = Math.random() * 12;
+    positions[i + 2] = Math.random() * 24 - 12;
+  }
+  const offset = uniform(0);
+  const size = uniform(new T.Vector2());
+  const seed = instancedBufferAttribute<"vec3">(new T.InstancedBufferAttribute(positions, 3), "vec3");
+  const material = new T.SpriteNodeMaterial({
+    transparent: true, opacity: 0.58, depthWrite: false, color: 0xeaf6ff,
+  });
+  material.positionNode = vec3(seed.x, seed.y.add(12).sub(offset).mod(12).sub(3), seed.z);
+  material.scaleNode = size;
+  const sprite = new T.Sprite(material);
+  sprite.count = positions.length / 3;
+  sprite.frustumCulled = false;
+  return { sprite, offset, size };
 }

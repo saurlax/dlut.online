@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -48,7 +49,12 @@ func main() {
 			return err
 		}
 		rooms := map[string]*room{}
-		for _, id := range []string{"eda", "lingshui", "panjin"} {
+		var locations map[string]location
+		if err := json.Unmarshal(campusLocations, &locations); err != nil {
+			return err
+		}
+		for id, loc := range locations {
+			e.Router.GET("/api/game/"+id+"/weather", newWeather(loc).serve)
 			grid, err := loadGrid(filepath.Join(*dist, "campuses", id, "stream", "index.json"))
 			if err != nil {
 				return err

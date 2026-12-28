@@ -1,4 +1,5 @@
 import "./style.css";
+import { observeWeather } from "./weather";
 import { graphics } from "./quality";
 import { controls } from "./interface";
 import { connect } from "./network";
@@ -32,7 +33,8 @@ const id = campus === "lingshui" || campus === "panjin" ? campus : "eda";
 const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
-const { scene, camera, renderer, render, resize, lights, shadow, gpu } = await createView(map, query.get("time") === "night");
+const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map);
+observeWeather(id, multiplayer, query.get("time"), setSky);
 const stream = campusStream(scene, map, shadow, lights);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
@@ -137,6 +139,6 @@ renderer.setAnimationLoop(now => {
   camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now);
   people?.update(camera, now, dt / 1000, viewHeight);
-  render(camera.position);
+  render(camera.position, dt / 1000);
   if (!ui.mapOpen) quality.sample(now);
 });

@@ -17,6 +17,13 @@ body {
   position: fixed; inset: var(--view-top) 0 auto; height: var(--view-height);
   margin: 0; overflow: hidden; background: #adc6cf;
 }
+#weather {
+  position: absolute; top: calc(18px + env(safe-area-inset-top)); left: var(--edge);
+  color: white; text-shadow: var(--shadow); font-size: 12px; line-height: 1.6;
+  font-variant-numeric: tabular-nums; pointer-events: none; user-select: none;
+}
+#weather strong { font-size: 16px; white-space: pre }
+#weather a { color: inherit; pointer-events: auto; text-underline-offset: 2px }
 body > canvas { width: 100%; height: 100% }
 canvas { display: block; touch-action: none }
 button, input { font: inherit; color: inherit; border: 0; border-radius: 3px }
