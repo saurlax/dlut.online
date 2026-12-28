@@ -14,6 +14,11 @@ const switches = ["grass", "bloom", "ao", "ssr"] as const;
 const selectors = ["scale", "shadow"] as const;
 const valid = (value: unknown): value is number => typeof value === "number" && !!presets[value];
 
+function mayBeCheaper(candidate: Preset, baseline: Preset) {
+  return selectors.some(k => candidate[k] < baseline[k]) ||
+    switches.some(k => baseline[k] && !candidate[k]);
+}
+
 function restore(key: string) {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -36,6 +41,7 @@ export function graphics(gpu: boolean, resize: () => void) {
   let level = saved?.level ?? 1;
   let limit = saved?.limit ?? null;
   let testing = !saved;
+  let middlePassed = false;
   let persistent = true;
   let sampleFrom = 0, last = 0, cost = 0;
   const frames: number[] = [];
@@ -50,6 +56,7 @@ export function graphics(gpu: boolean, resize: () => void) {
   const choices = (key: typeof selectors[number]) => panel.querySelectorAll<HTMLButtonElement>("#" + key + " button");
   const levels = panel.querySelectorAll<HTMLButtonElement>("#levels button");
   const test = dialog.querySelector<HTMLButtonElement>("#testQuality")!;
+  const status = panel.querySelector<HTMLElement>("#qualityStatus")!;
   const usage = dialog.querySelector<HTMLMeterElement>("#usage")!;
   dialog.querySelector("#backend")!.textContent = gpu ? "WebGPU" : "WebGL2";
 
@@ -62,24 +69,34 @@ export function graphics(gpu: boolean, resize: () => void) {
     }
     report();
   }
+  // Compare at the displayed precision so a 33.4 ms refresh interval still reads as 100%.
+  function loadPercent() {
+    return Math.round(cost / budget * 100);
+  }
   function report() {
     const p = options[level];
     usage.value = cost / budget;
-    usage.setAttribute("aria-valuetext", Math.round(cost / budget * 100) + "%");
-    usage.parentElement!.classList.toggle("over", cost > budget);
+    const load = loadPercent();
+    usage.setAttribute("aria-valuetext", cost ? load + "%" : "采样中");
+    usage.parentElement!.classList.toggle("over", load > 100);
     dialog.querySelector("#load")!.textContent = cost
-      ? Math.round(cost / budget * 100) + "% · " + cost.toFixed(1) + " 毫秒" : "采样中…";
+      ? load + "% · " + cost.toFixed(1) + " 毫秒" : "采样中…";
     let capacity = limit === null ? "待检测" : limit < 0 ? "低档仍超预算" : options[limit].label + "档";
-    if (cost && cost <= budget && (limit === null || level > limit)) {
+    if (cost && load <= 100 && (limit === null || level > limit)) {
       capacity = level === 2 ? "高档" : "至少" + p.label + "档";
     }
-    if (cost > budget && (limit === null || level <= limit)) {
-      capacity = level === 0 ? "低档仍超预算" : "低于" + p.label + "档";
+    if (load > 100 && (limit === null || level <= limit)) {
+      if (options.slice(level + 1).some(higher => mayBeCheaper(higher, p))) {
+        if (limit === level) capacity = "待重测";
+      } else {
+        capacity = level === 0 ? "低档仍超预算" : "低于" + p.label + "档";
+      }
     }
     dialog.querySelector("#capacity")!.textContent = testing ? "检测中…" : capacity;
-    dialog.querySelector("#qualityStatus")!.textContent = testing ? "正在测试" + p.label + "档" :
-      !persistent ? "仅本次生效" : cost > budget ? "当前场景超出预算" : "已保存到本机";
-    test.disabled = testing;
+    const message = testing ? "正在测试" + p.label + "档" :
+      !persistent ? "仅本次生效" : load > 100 ? "当前场景超出预算" : "已保存到本机";
+    if (status.textContent !== message) status.textContent = message;
+    test.setAttribute("aria-disabled", String(testing));
   }
   function reset() {
     sampleFrom = last = cost = 0;
@@ -99,7 +116,9 @@ export function graphics(gpu: boolean, resize: () => void) {
     resize();
   }
   levels.forEach((button, i) => button.onclick = () => apply(i));
-  test.onclick = () => apply(1, true);
+  test.onclick = () => {
+    if (!testing) apply(1, true);
+  };
   dialog.querySelector<HTMLButtonElement>("#defaults")!.onclick = () => {
     options[level] = { ...presets[level] };
     limit = null;
@@ -140,10 +159,15 @@ export function graphics(gpu: boolean, resize: () => void) {
         if (dialog.open) report();
         return;
       }
+      const passed = loadPercent() <= 100;
       if (level === 1) {
-        apply(cost <= budget ? 2 : 0, true);
+        middlePassed = passed;
+        // A customized high preset can be cheaper than medium.
+        apply(passed || mayBeCheaper(options[2], options[1]) ? 2 : 0, true);
+      } else if (level === 2 && !passed && !middlePassed) {
+        apply(0, true);
       } else {
-        limit = cost <= budget ? level : level - 1;
+        limit = passed ? level : middlePassed ? 1 : -1;
         apply(Math.max(0, limit));
       }
     },

@@ -1,5 +1,5 @@
 import * as T from "three/webgpu";
-import { mrt, metalness, normalView, output, pass, roughness, renderOutput, uv, vec4 } from "three/tsl";
+import { mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
@@ -63,15 +63,15 @@ export async function createView(map: Catalog, night: boolean) {
   const lights = streetlights(map, night);
   const landscapeFrame = landscape(scene, map, sun, night, lights, gpu);
   // Only the reflection path allocates the extra normal/gloss attachment.
-  function effects(reflections: boolean) {
+  function effects(preset: Preset) {
     const world = pass(scene, camera);
-    if (reflections) {
+    if (preset.ssr) {
       const gloss = metalness.greaterThan(0.1).select(roughness.oneMinus(), 0);
       world.setMRT(mrt({ output, surface: vec4(normalView, gloss) }));
     }
     const color = world.getTextureNode();
     const depth = world.getTextureNode("depth");
-    const surface = reflections ? world.getTextureNode("surface") : null;
+    const surface = preset.ssr ? world.getTextureNode("surface") : null;
     const reflection = surface && ssr(color, depth, surface as unknown as T.Node<"vec3">, {
       metalnessNode: surface.a, roughnessNode: surface.a.oneMinus(), camera,
     });
@@ -82,32 +82,35 @@ export async function createView(map: Catalog, night: boolean) {
       reflection.intensity.value = 0.35;
     }
     // r187 also accepts null to reconstruct normals from depth.
-    const occlusion = ao(depth, surface!, camera);
-    occlusion.radius.value = 3;
-    occlusion.thickness.value = 2;
-    occlusion.samples.value = 8;
-    occlusion.resolutionScale = 0.5;
+    const occlusion = preset.ao ? ao(depth, surface!, camera) : null;
+    if (occlusion) {
+      occlusion.radius.value = 3;
+      occlusion.thickness.value = 2;
+      occlusion.samples.value = 8;
+      occlusion.resolutionScale = 0.5;
+    }
     const base = reflection ? color.rgb.add(reflection.rgb) : color.rgb;
-    const shaded = base.mul(occlusion.getTextureNode().r.mul(0.8).add(0.2));
-    const glow = bloom(color, night ? 0.105 : 0.028, 0.12, night ? 1 : 2.2);
+    const shaded = occlusion ? base.mul(occlusion.getTextureNode().r.mul(0.8).add(0.2)) : base;
+    const glow = preset.bloom ? bloom(color, night ? 0.105 : 0.028, 0.12, night ? 1 : 2.2) : null;
+    const hdr = glow ? shaded.add(glow.rgb) : shaded;
     const vignette = uv().sub(0.5).length().mul(0.58).pow(2).oneMinus();
-    const outputs = new Map<string, T.Node>();
-    return (preset: Preset) => {
-      const key = [preset.ao, preset.bloom].join();
-      let result = outputs.get(key);
-      if (!result) {
-        const lit = preset.ao ? shaded : base;
-        const hdr = preset.bloom ? lit.add(glow.rgb) : lit;
-        result = fxaa(renderOutput(vec4(hdr.mul(vignette), 1)));
-        outputs.set(key, result);
-      }
-      return result;
+    // Own the FXAA input explicitly so switching effects releases its full-size target.
+    const input = rtt(renderOutput(vec4(hdr.mul(vignette), 1)), null, null, { depthBuffer: false });
+    const pipeline = new T.RenderPipeline(renderer, fxaa(input));
+    pipeline.outputColorTransform = false;
+    return {
+      pipeline,
+      dispose() {
+        pipeline.dispose();
+        input.dispose();
+        glow?.dispose();
+        occlusion?.dispose();
+        reflection?.dispose();
+        world.dispose();
+      },
     };
   }
-  const standard = effects(false);
-  const reflective = effects(true);
-  const pipeline = new T.RenderPipeline(renderer);
-  pipeline.outputColorTransform = false;
+  let active: ReturnType<typeof effects>;
   let current: Preset | undefined;
   function resize(width: number, height: number, preset: Preset) {
     camera.aspect = width / height;
@@ -115,16 +118,15 @@ export async function createView(map: Catalog, night: boolean) {
     camera.updateProjectionMatrix();
     renderer.setDrawingBufferSize(width, height, pixelRatio(preset, width, height));
     if (preset === current) return;
+    if (!current || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
+      active?.dispose();
+      active = effects(preset);
+    }
     current = preset;
     const radius = preset.shadow;
     Object.assign(light.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius });
     light.shadow.camera.updateProjectionMatrix();
     light.shadow.needsUpdate = true;
-    const result = preset.ssr ? reflective(preset) : standard(preset);
-    if (pipeline.outputNode !== result) {
-      pipeline.outputNode = result;
-      pipeline.needsUpdate = true;
-    }
   }
 
   function render(target: T.Vector3) {
@@ -135,7 +137,7 @@ export async function createView(map: Catalog, night: boolean) {
       light.shadow.needsUpdate = true;
     }
     landscapeFrame(camera, renderer, current!.grass);
-    pipeline.render();
+    active.pipeline.render();
   }
   return { scene, camera, renderer, render, resize, lights, shadow: light.shadow, gpu };
 }

@@ -22,7 +22,7 @@
   padding: 0; border-radius: 0; background: none;
 }
 @media (hover: hover) {
-  #settings button:not(:disabled):hover, #settings label:hover { color: var(--red) }
+  #settings button:not([aria-disabled=true]):hover, #settings label:hover { color: var(--red) }
 }
 #settings :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
 #settings svg { width: 19px; stroke-width: 1.7 }
@@ -40,6 +40,7 @@
 #settings [aria-selected=true] { color: var(--red); box-shadow: 0 2px var(--red) }
 .presetTitle { margin-top: 12px }
 .presetTitle h3 { margin: 0; font-size: 16px }
+#testQuality[aria-disabled=true] { opacity: .65; cursor: wait }
 #testQuality, #defaults { font-size: 14px }
 #levels { display: grid; grid-template-columns: repeat(3, 1fr); margin: 4px 0 12px }
 #levels button { height: var(--row); font: 700 22px serif; color: var(--muted); border-bottom: 1px solid var(--rule) }
