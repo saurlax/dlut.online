@@ -150,6 +150,7 @@ renderer.setAnimationLoop(now => {
   camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now);
   people?.update(camera, now, dt / 1000, viewHeight);
+  ui.updateMinimap();
   render(camera.position, dt / 1000);
   if (!ui.mapOpen) quality.sample(now);
 });

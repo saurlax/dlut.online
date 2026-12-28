@@ -7,6 +7,41 @@ const names = { eda: "开发区", lingshui: "凌水", panjin: "盘锦" };
 export type Campus = keyof typeof names;
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+function campusMap({ width, height, materials, materialRuns, buildings }: Catalog) {
+  const ground = document.createElement("canvas");
+  ground.width = width;
+  ground.height = height;
+  const surface = ground.getContext("2d")!;
+  const colors: Record<string, string> = {
+    outside: "#e1e9df", grass: "#c1d9be", woodland: "#94bf9f", water: "#83bed4",
+    asphalt: "#ffffff", path: "#fffbed", "red-walk": "#dfa58b", track: "#d98e71",
+    field: "#a4ce8a", court: "#79b9a5",
+  };
+  let offset = 0;
+  for (let i = 0; i < materialRuns.length; i += 2) {
+    surface.fillStyle = colors[materials[materialRuns[i+1]]] ?? "#dedad0";
+    const end = offset + materialRuns[i];
+    while (offset < end) {
+      const n = Math.min(end - offset, width - offset % width);
+      surface.fillRect(offset % width, Math.floor(offset / width), n, 1);
+      offset += n;
+    }
+  }
+  surface.fillStyle = "#778d99";
+  surface.strokeStyle = "#536d78";
+  for (const b of buildings) {
+    surface.beginPath();
+    for (const ring of [b.footprint, ...(b.holes ?? [])]) {
+      surface.moveTo(...ring[0]);
+      for (const p of ring) surface.lineTo(...p);
+      surface.closePath();
+    }
+    surface.fill("evenodd");
+    surface.stroke();
+  }
+  return ground;
+}
+
 export function controls(id: Campus, current: Catalog, actions: {
   multiplayer: boolean;
   timePreview: () => "night" | "day" | undefined;
@@ -37,11 +72,41 @@ export function controls(id: Campus, current: Catalog, actions: {
   let scale = 1, left = 0, top = 0;
   input.placeholder = "发送到" + names[id] + "校区";
 
+  const localMap = campusMap(current);
+  const mini = element("mapButton").querySelector("canvas")!.getContext("2d")!;
+  const center = mini.canvas.width / 2;
+  let lastX = NaN, lastZ = NaN, lastYaw = NaN;
+
+  function updateMinimap() {
+    const { x, z, yaw } = actions.viewpoint();
+    if (x === lastX && z === lastZ && yaw === lastYaw) return;
+    lastX = x;
+    lastZ = z;
+    lastYaw = yaw;
+    mini.setTransform(1, 0, 0, 1, center, center);
+    mini.fillStyle = "#e1e9df";
+    mini.fillRect(-center, -center, center * 2, center * 2);
+    mini.drawImage(localMap, -x, -z);
+    mini.rotate(-yaw);
+    mini.beginPath();
+    mini.moveTo(0, -21);
+    mini.lineTo(15, 15);
+    mini.lineTo(0, 9);
+    mini.lineTo(-15, 15);
+    mini.closePath();
+    mini.fillStyle = "#db4229";
+    mini.fill();
+    mini.lineJoin = "round";
+    mini.lineWidth = 4;
+    mini.strokeStyle = "white";
+    mini.stroke();
+  }
+
   const markerFont = canvasFont(12, "0123456789", draw);
 
   function draw() {
     if (!map || !atlas.open) return;
-    const { width, height, materials, materialRuns, buildings, landmarks } = map;
+    const { width, height, landmarks } = map;
     const w = west.clientWidth + east.clientWidth, h = west.clientHeight;
     scale = Math.min(w / width, h / height);
     left = (w - width * scale) / 2;
@@ -53,39 +118,8 @@ export function controls(id: Campus, current: Catalog, actions: {
     ctx.scale(ratio, ratio);
     ctx.translate(left, top);
     ctx.scale(scale, scale);
-    const ground = document.createElement("canvas");
-    ground.width = width;
-    ground.height = height;
-    const surface = ground.getContext("2d")!;
-    const colors: Record<string, string> = {
-      outside: "#e1e9df", grass: "#c1d9be", woodland: "#94bf9f", water: "#83bed4",
-      asphalt: "#ffffff", path: "#fffbed", "red-walk": "#dfa58b", track: "#d98e71",
-      field: "#a4ce8a", court: "#79b9a5",
-    };
-    let offset = 0;
-    for (let i = 0; i < materialRuns.length; i += 2) {
-      surface.fillStyle = colors[materials[materialRuns[i+1]]] ?? "#dedad0";
-      const end = offset + materialRuns[i];
-      while (offset < end) {
-        const n = Math.min(end - offset, width - offset % width);
-        surface.fillRect(offset % width, Math.floor(offset / width), n, 1);
-        offset += n;
-      }
-    }
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(ground, 0, 0);
-    ctx.fillStyle = "#778d99";
-    ctx.strokeStyle = "#536d78";
-    for (const b of buildings) {
-      ctx.beginPath();
-      for (const ring of [b.footprint, ...(b.holes ?? [])]) {
-        ctx.moveTo(...ring[0]);
-        for (const p of ring) ctx.lineTo(...p);
-        ctx.closePath();
-      }
-      ctx.fill("evenodd");
-      ctx.stroke();
-    }
+    ctx.drawImage(map === current ? localMap : campusMap(map), 0, 0);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.font = markerFont;
     ctx.textAlign = "center";
@@ -346,10 +380,7 @@ export function controls(id: Campus, current: Catalog, actions: {
   }
   addEventListener("keydown", e => {
     if (e.repeat || e.isComposing || settings.open || climate.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.code === "KeyF" && !atlas.open && !fullscreen.hidden) {
-      e.preventDefault();
-      fullscreen.click();
-    } else if (e.code === "KeyM") {
+    if (e.code === "KeyM") {
       e.preventDefault();
       if (atlas.open) fold(); else show(atlas);
     } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
@@ -366,6 +397,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     }
   };
   return {
+    updateMinimap,
     get mapOpen() { return atlas.open; },
     status(label: string, connected: boolean) {
       online = connected;
