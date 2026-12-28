@@ -5,7 +5,13 @@ import type { Catalog } from "../src/world/catalog.ts";
 import { exportScenes } from "./campus.ts";
 import { assetPackage, extractScenes } from "./download.ts";
 
-const ids = ["eda", "lingshui", "panjin"];
+const viewpoints = {
+  eda: { name: "翔雕像广场", dx: 0, dz: 0 },
+  lingshui: { name: "主楼", dx: 0, dz: 64 },
+  panjin: { name: "主教学楼", dx: -14, dz: 93 },
+};
+type Campus = keyof typeof viewpoints;
+const ids = Object.keys(viewpoints) as Campus[];
 const output = "public/campuses";
 
 function fingerprint(paths: string[]) {
@@ -14,15 +20,13 @@ function fingerprint(paths: string[]) {
   return hash.digest("hex");
 }
 
-function placeSpawn(directory: string, id: string) {
-  if (id === "panjin") return;
+function placeSpawn(directory: string, id: Campus) {
   const path = join(directory, "stream/index.json");
   const map: Catalog = JSON.parse(readFileSync(path, "utf8"));
-  const name = id === "eda" ? "翔雕像广场" : "主楼";
+  const { name, dx, dz } = viewpoints[id];
   const landmark = map.landmarks.find(([label]) => label === name);
-  if (!landmark) return; // Older archives predate the plaza and keep their original spawn.
-  // The plaza pin is already at the viewpoint. Stand back from the main building.
-  map.spawn = [landmark[1], landmark[2] + (id === "lingshui" ? 64 : 0)];
+  if (!landmark) return; // Older archives may lack the target landmark.
+  map.spawn = [landmark[1] + dx, landmark[2] + dz];
   writeFileSync(path, JSON.stringify(map));
 }
 
@@ -38,11 +42,13 @@ export async function prepareAssets() {
   const archive = ids.some(id => !existsSync(source(id))) ? assetPackage() : undefined;
   const tools = fingerprint(["scripts/blender.py", "scripts/campus.ts", "scripts/walkable.ts", "node_modules/gltfpack/package.json"]);
   const spawnKey = fingerprint(["scripts/assets.ts"]);
-  const keys = new Map<string, string>();
+  const keys = new Map<Campus, string>();
   const exportIds: string[] = [], extractIds: string[] = [];
   for (const id of ids) {
     const local = existsSync(source(id));
-    const key = (local ? tools + fingerprint([source(id)]) : "zip-" + archive!.hash) + spawnKey;
+    const inputs = [source(id)];
+    if (id === "panjin") inputs.push("scripts/panjin.py");
+    const key = (local ? tools + fingerprint(inputs) : "zip-" + archive!.hash) + spawnKey;
     if (current(id, key)) continue;
     keys.set(id, key);
     (local ? exportIds : extractIds).push(id);
