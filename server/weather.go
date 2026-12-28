@@ -18,10 +18,13 @@ var campusLocations []byte
 type location struct{ Latitude, Longitude float64 }
 
 type conditions struct {
-	Time        int64    `json:"time"`
-	Temperature *float64 `json:"temperature_2m"`
-	Code        *int     `json:"weather_code"`
-	Cloud       *int     `json:"cloud_cover"`
+	Time          int64    `json:"time"`
+	Temperature   *float64 `json:"temperature_2m"`
+	Code          *int     `json:"weather_code"`
+	Cloud         *int     `json:"cloud_cover"`
+	WindSpeed     *float64 `json:"wind_speed_10m,omitempty"`
+	WindDirection *float64 `json:"wind_direction_10m,omitempty"`
+	SnowDepth     *float64 `json:"snow_depth,omitempty"`
 }
 
 type weatherCache struct {
@@ -60,6 +63,15 @@ func (c *weatherCache) fetch() *conditions {
 		w.Cloud == nil || *w.Cloud < 0 || *w.Cloud > 100 {
 		return nil
 	}
+	if w.WindSpeed != nil && *w.WindSpeed < 0 {
+		w.WindSpeed = nil
+	}
+	if w.WindDirection != nil && (*w.WindDirection < 0 || *w.WindDirection > 360) {
+		w.WindDirection = nil
+	}
+	if w.SnowDepth != nil && *w.SnowDepth < 0 {
+		w.SnowDepth = nil
+	}
 	return w
 }
 
@@ -89,5 +101,5 @@ func (c *weatherCache) serve(r *core.RequestEvent) error {
 }
 
 func newWeather(loc location) *weatherCache {
-	return &weatherCache{url: fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%g&longitude=%g&current=temperature_2m,weather_code,cloud_cover&timeformat=unixtime", loc.Latitude, loc.Longitude)}
+	return &weatherCache{url: fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%g&longitude=%g&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,snow_depth&wind_speed_unit=ms&timeformat=unixtime", loc.Latitude, loc.Longitude)}
 }

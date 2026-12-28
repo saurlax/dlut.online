@@ -9,7 +9,7 @@ import { pixelRatio, type Preset } from "../quality";
 import type { SkyState } from "../weather";
 import type { Catalog } from "./catalog";
 import { streetlights } from "./lighting";
-import { landscape } from "./ground";
+import { landscape, snowCover } from "./ground";
 
 export async function createView(map: Catalog) {
   const renderer = new T.WebGPURenderer({ powerPreference: "high-performance" });
@@ -60,7 +60,11 @@ export async function createView(map: Catalog) {
   scene.add(sky, light, light.target, ambient, drops.sprite);
   const strength = uniform(0.028);
   const threshold = uniform(2.2);
-  let fallingSpeed = 0;
+  const velocity = new T.Vector3();
+  const viewVelocity = new T.Vector3();
+  const inverseView = new T.Quaternion();
+  const drift = new T.Vector3();
+  const span = new T.Vector3(24, 12, 24);
 
   function setSky(state: SkyState) {
     const { night, clouds, fog, precipitation } = state;
@@ -89,7 +93,10 @@ export async function createView(map: Catalog) {
     drops.sprite.visible = !!precipitation;
     if (precipitation === "snow") drops.size.value.setScalar(0.045);
     else drops.size.value.set(0.009, 0.1);
-    fallingSpeed = precipitation === "snow" ? 1.3 : 9;
+    const snow = precipitation === "snow";
+    const carry = snow ? 0.8 : 0.5;
+    velocity.set(state.wind.x * carry, snow ? -1.3 : -9, state.wind.z * carry);
+    snowCover.value = Math.min(1, state.snowDepth / 0.08);
   }
 
   // Only the reflection path allocates the extra normal/gloss attachment.
@@ -168,7 +175,14 @@ export async function createView(map: Catalog) {
     }
     if (drops.sprite.visible) {
       drops.sprite.position.copy(camera.position);
-      drops.offset.value = (drops.offset.value + dt * fallingSpeed) % 12;
+      // Wrap a world-space particle field around the viewer without dragging it along during movement.
+      drift.addScaledVector(velocity, dt);
+      const phase = drops.offset.value.copy(drift).sub(camera.position);
+      phase.x = T.MathUtils.euclideanModulo(phase.x, span.x);
+      phase.y = T.MathUtils.euclideanModulo(phase.y, span.y);
+      phase.z = T.MathUtils.euclideanModulo(phase.z, span.z);
+      viewVelocity.copy(velocity).applyQuaternion(inverseView.copy(camera.quaternion).invert());
+      drops.rotation.value = Math.atan2(viewVelocity.x, -viewVelocity.y);
     }
     landscapeFrame(camera, renderer, current!.grass, !sky.visible);
     active.pipeline.render();
@@ -179,20 +193,22 @@ export async function createView(map: Catalog) {
 function precipitation() {
   const positions = new Float32Array(1800 * 3);
   for (let i = 0; i < positions.length; i += 3) {
-    positions[i] = Math.random() * 24 - 12;
+    positions[i] = Math.random() * 24;
     positions[i + 1] = Math.random() * 12;
-    positions[i + 2] = Math.random() * 24 - 12;
+    positions[i + 2] = Math.random() * 24;
   }
-  const offset = uniform(0);
+  const offset = uniform(new T.Vector3());
+  const rotation = uniform(0);
   const size = uniform(new T.Vector2());
   const seed = instancedBufferAttribute<"vec3">(new T.InstancedBufferAttribute(positions, 3), "vec3");
   const material = new T.SpriteNodeMaterial({
     transparent: true, opacity: 0.58, depthWrite: false, color: 0xeaf6ff,
   });
-  material.positionNode = vec3(seed.x, seed.y.add(12).sub(offset).mod(12).sub(3), seed.z);
+  material.positionNode = seed.add(offset).mod(vec3(24, 12, 24)).sub(vec3(12, 3, 12));
+  material.rotationNode = rotation;
   material.scaleNode = size;
   const sprite = new T.Sprite(material);
   sprite.count = positions.length / 3;
   sprite.frustumCulled = false;
-  return { sprite, offset, size };
+  return { sprite, offset, size, rotation };
 }

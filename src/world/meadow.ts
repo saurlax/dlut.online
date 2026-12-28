@@ -5,7 +5,7 @@ import { attribute, float, cameraPosition, Fn, instanceIndex, positionLocal, smo
   time, uvec2, vec2, vec3, vec4 } from "three/tsl";
 
 // Reuse one moving plot instead of storing individual blades across the whole campus.
-export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: boolean) {
+export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: boolean, snowCover: T.UniformNode<"float">) {
   const { width, height } = map;
   const radius = 10;
   const samples = 16;
@@ -38,7 +38,7 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   const roots = new T.InstancedBufferAttribute(new Float32Array((2 * radius) ** 2 * samples), 1);
   blades.setAttribute("rootHeight", roots);
   const root = attribute("rootHeight", "float");
-  const bladeHeight = positionLocal.y.sub(root);
+  const bladeHeight = positionLocal.y.sub(root).mul(snowCover.oneMinus());
   material.positionNode = vec3(positionLocal.x.add(bladeHeight.mul(0.3).mul(gust)),
     root.add(bladeHeight.mul(fade)), positionLocal.z);
   const patch = new T.InstancedMesh(blades, material, roots.count);
@@ -47,8 +47,8 @@ export function meadow(scene: T.Scene, map: Catalog, lawn: Uint8Array, gpu: bool
   const tuft = new T.Object3D();
   let lastX = Infinity, lastZ = Infinity;
   return (position: T.Vector3, renderer: T.WebGPURenderer, enabled: boolean) => {
-    patch.visible = enabled;
-    if (!enabled) return;
+    patch.visible = enabled && snowCover.value < 1;
+    if (!patch.visible) return;
     if (gpu) renderer.compute(wind);
     const cx = Math.round(position.x / 3) * 3;
     const cz = Math.round(position.z / 3) * 3;

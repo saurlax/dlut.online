@@ -1,6 +1,6 @@
 import * as T from "three/webgpu";
 import { WaterMesh } from "three/addons/objects/WaterMesh.js";
-import { color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
+import { uniform, color, float, mix, positionWorld, smoothstep, texture as sample, vec4 } from "three/tsl";
 import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
@@ -88,6 +88,7 @@ function surfaceDetail() {
   return tile;
 }
 
+export const snowCover = uniform(0);
 const tile = surfaceDetail();
 function grain(grass: T.Node<"float">) {
   const p = positionWorld.xz;
@@ -98,7 +99,7 @@ function grain(grass: T.Node<"float">) {
 
 export function terraceGrass(material: T.MeshStandardNodeMaterial) {
   material.roughness = 0.94;
-  material.colorNode = color(colors.grass).mul(grain(float(1)));
+  material.colorNode = mix(color(colors.grass), color(0xe4edf4), snowCover).mul(grain(float(1)));
 }
 
 function ripples() {
@@ -127,14 +128,15 @@ function ripples() {
 
 export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: Streetlights, gpu: boolean) {
   const { texture, waterBounds, lawn } = groundMap(map);
-  const updateGrass = meadow(scene, map, lawn, gpu);
+  const updateGrass = meadow(scene, map, lawn, gpu, snowCover);
   const plane = new T.PlaneGeometry(map.width, map.height);
   const land = new T.Mesh(plane, new T.MeshStandardNodeMaterial({
     map: texture, alphaTest: 0.5, roughness: 0.94,
   }));
   const base = sample(texture);
   const grass = smoothstep(0, 0.045, base.g.sub(base.r));
-  land.material.colorNode = vec4(base.rgb.mul(grain(grass)), base.a);
+  const surface = mix(base.rgb, color(0xe4edf4), snowCover.mul(grass));
+  land.material.colorNode = vec4(surface.mul(grain(grass)), base.a);
   lights?.(land.material);
   land.rotation.x = -Math.PI / 2;
   land.position.set(map.width / 2, 0, map.height / 2);

@@ -7,7 +7,7 @@
 - 单人模式是静态站点的唯一模式。浏览器本地处理移动和传送，直接请求 Open-Meteo，跳过 Go 接口和 WebSocket，隐藏聊天并停用回车快捷键。
 - 多人模式由 Go 托管索引时返回的 `X-DLUT-Multiplayer: 1` 启用。客户端显示聊天入口并建立联机连接，天气只从同源的 `GET /api/game/{campus}/weather` 获取。断线时保留多人模式。
 
-[天气服务](../server/weather.go)按校区在进程内缓存 15 分钟。同一校区的并发请求共享一次刷新。成功响应的 `current` 包含 Unix 秒数 `time`、摄氏温度 `temperature_2m`、WMO 天气码 `weather_code` 和云量百分比 `cloud_cover`。响应的 `refreshAt` 是下一次刷新时间的 Unix 毫秒值，供同校区客户端对齐请求。刷新失败后一分钟内沿用距观测时间不足一小时的缓存，无有效缓存时返回 503。
+[天气服务](../server/weather.go)按校区在进程内缓存 15 分钟。同一校区的并发请求共享一次刷新。成功响应的 `current` 包含 Unix 秒数 `time`、摄氏温度 `temperature_2m`、WMO 天气码 `weather_code` 和云量百分比 `cloud_cover`。可选字段包括 10 米高度风速 `wind_speed_10m`（米/秒）、来风方向 `wind_direction_10m`（从正北顺时针计度）和地面积雪深度 `snow_depth`（米）。响应的 `refreshAt` 是下一次刷新时间的 Unix 毫秒值，供同校区客户端对齐请求。刷新失败后一分钟内沿用距观测时间不足一小时的缓存，无有效缓存时返回 503。
 
 ## 会话与身份
 

@@ -1,6 +1,20 @@
 import locations from "../server/campuses.json";
 
-type Weather = { time: number; temperature_2m: number; weather_code: number; cloud_cover: number };
+type Weather = {
+  time: number; temperature_2m: number; weather_code: number; cloud_cover: number;
+  wind_speed_10m?: number; wind_direction_10m?: number; snow_depth?: number;
+};
+
+function windVelocity(weather?: Weather) {
+  const { wind_speed_10m: speed, wind_direction_10m: direction } = weather ?? {};
+  if (speed === undefined || !Number.isFinite(speed) || speed < 0 ||
+      direction === undefined || !Number.isFinite(direction) || direction < 0 || direction > 360) {
+    return { x: 0, z: 0 };
+  }
+  // Bearings describe where wind comes from. East is +X, south is +Z.
+  const from = direction * Math.PI / 180;
+  return { x: -Math.sin(from) * speed, z: Math.cos(from) * speed };
+}
 
 const descriptions: Record<number, string> = {
   0: "晴", 1: "晴间多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾",
@@ -31,6 +45,8 @@ export type SkyState = {
   night: boolean;
   clouds: number;
   fog: boolean;
+  wind: { x: number; z: number };
+  snowDepth: number;
   precipitation?: "rain" | "snow";
 };
 
@@ -38,7 +54,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
   update: (state: SkyState) => void) {
   const { latitude, longitude } = locations[id];
   const url = multiplayer ? `/api/game/${id}/weather` :
-    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,cloud_cover&timeformat=unixtime`;
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,snow_depth&wind_speed_unit=ms&timeformat=unixtime`;
   const clock = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const display = document.querySelector("#conditions")!;
   document.querySelector("#mode")!.textContent = multiplayer ? "多人模式" : "单人模式";
@@ -91,9 +107,11 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
     const sun = solarPosition(date, latitude, longitude);
     const snow = code !== undefined && ((code >= 71 && code <= 77) || code === 85 || code === 86);
     const night = sun.y < -0.06;
+    const depth = weather?.snow_depth ?? 0;
     timePreview = fixed === undefined ? undefined : night ? "night" : "day";
     update({
-      sun, night,
+      sun, night, wind: windVelocity(weather),
+      snowDepth: Number.isFinite(depth) ? Math.max(0, depth) : 0,
       clouds: selected ? Number(selected.dataset.clouds) : weather ? weather.cloud_cover / 100 : 0.39,
       fog: code === 45 || code === 48,
       precipitation: snow ? "snow" : code !== undefined && code >= 51 ? "rain" : undefined,
