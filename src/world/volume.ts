@@ -38,7 +38,14 @@ function densityField() {
   return field;
 }
 
-export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<"color">, convection: Scalar) {
+// Intersect a sun ray with the low deck, then project into the cached sky hemisphere.
+export function cloudUV(offset: Vector, sun: Vector) {
+  const point = sun.mul(offset.y.negate().add(850).div(sun.y.max(0.08))).add(offset);
+  const dir = point.normalize();
+  return dir.xz.div(dir.y.max(0).add(1)).mul(0.5).add(0.5);
+}
+
+export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<"color">, convection: Scalar, anchor: Vector) {
   const field = densityField();
   const sample = (p: Vector) => texture3D(field, p, float(0)).r;
   const low = layers[0], mid = layers[1];
@@ -93,6 +100,7 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
   const quad = new T.QuadMesh(material);
   let elapsed = 0;
   return {
+    atlas: target.texture,
     update(renderer: T.WebGPURenderer, dt: number, dirty: boolean) {
       elapsed += dt;
       // A sky edit invalidates the cache immediately. Wind only moves it a
@@ -107,8 +115,8 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
         renderer.setRenderTarget(previous);
       }
     },
-    sky(background: Vector, ray: Vector) {
-      const projected = ray.xz.div(ray.y.max(0).add(1)).mul(0.5).add(0.5);
+    sky(background: Vector, ray: Vector, eye: Vector) {
+      const projected = cloudUV(eye.sub(anchor), ray);
       const clouds = texture(target.texture, projected);
       const fade = smoothstep(0.025, 0.22, ray.y);
       return background.mul(clouds.a.mul(fade).oneMinus()).add(clouds.rgb.mul(fade));
@@ -119,13 +127,17 @@ export function volumes(layers: Layer[], sun: Vector, day: Scalar, tint: T.Node<
         const ray = segment.div(length);
         const step = length.min(1100).div(10);
         const optical = float(0).toVar();
+        const lit = float(0).toVar();
         Loop(10, ({ i }) => {
           const p = camera.add(ray.mul(float(i).add(0.5).mul(step)));
           const bank = sample(p.div(vec3(145, 58, 145)).add(wind.mul(5)));
           const amount = smoothstep(0.18, 0.85, bank).mul(1.1).add(0.24);
-          optical.addAssign(amount.mul(p.y.max(0).mul(-0.047).exp()));
+          const local = amount.mul(p.y.max(0).mul(-0.047).exp());
+          const shade = texture(target.texture, cloudUV(p.sub(anchor), sun)).level(float(0)).a;
+          optical.addAssign(local);
+          lit.addAssign(local.mul(shade.oneMinus()));
         });
-        const forward = ray.dot(sun).max(0).pow(7).mul(day).mul(0.48);
+        const forward = ray.dot(sun).max(0).pow(5).mul(day).mul(1.28).mul(lit.div(optical.max(0.001)));
         const alpha = optical.mul(step).mul(density).mul(-0.9).exp().oneMinus();
         return mix(color, mist.add(forward), alpha);
       })();

@@ -1,6 +1,6 @@
 import * as T from "three/webgpu";
 import { lakeFreeze, snowCover, breeze, dampSoil, density, mist, rainfall, skyLayers, wetness } from "./atmosphere";
-import { time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
+import { cameraPosition, time, smoothstep, vec2, instancedBufferAttribute, uniform, vec3, mrt, metalness, normalView, output, pass, roughness, renderOutput, rtt, uv, vec4 } from "three/tsl";
 import { SkyMesh } from "three/addons/objects/SkyMesh.js";
 import { ssr } from "three/addons/tsl/display/SSRNode.js";
 import { ao } from "three/addons/tsl/display/GTAONode.js";
@@ -10,6 +10,8 @@ import { pixelRatio, type Preset } from "../quality";
 import type { SkyState } from "../weather";
 import type { Catalog } from "./catalog";
 import { streetlights } from "./lighting";
+import { canopyLight } from "./foliage";
+import { shelter } from "./shelter";
 import { landscape } from "./ground";
 
 async function initRenderer(forceWebGL: boolean) {
@@ -44,8 +46,25 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   const pmrem = new T.PMREMGenerator(renderer);
   // Directional light supplies direct sunlight. Keep the solar disc out of reflections.
   sky.showSunDisc.value = 0;
-  scene.environment = pmrem.fromScene(new T.Scene().add(sky), 0, 0.1, camera.far).texture;
-  pmrem.dispose();
+  const dome = new T.Mesh(sky.geometry, sky.material);
+  dome.scale.copy(sky.scale);
+  const probe = new T.Scene().add(dome);
+  let environment: ReturnType<typeof pmrem.fromScene> | undefined;
+  let changed = true, age = 0;
+  function reflectSky(dt: number) {
+    age += dt;
+    if (environment && (age < 0.6 || (!changed && (!current?.volume || age < 18)))) return;
+    const disc = sky.showSunDisc.value;
+    try {
+      sky.showSunDisc.value = 0;
+      environment = pmrem.fromScene(probe, 0, 0.1, camera.far, { renderTarget: environment });
+      scene.environment = environment.texture;
+      changed = false;
+      age = 0;
+    } finally {
+      sky.showSunDisc.value = disc;
+    }
+  }
   // Limit the HDR peak feeding bloom without darkening the shaded facades.
   sky.showSunDisc.value = 0.004;
   scene.environmentIntensity = 0.22;
@@ -63,8 +82,9 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   const lampStrength = uniform(0);
   const lights = streetlights(map, lampStrength);
   const landscapeFrame = landscape(scene, map, sun, lights, gpu);
-  const clouds = skyLayers(sky, camera, light);
-  const rain = precipitation(false), snow = precipitation(true);
+  const clouds = skyLayers(sky, camera, light, new T.Vector3(map.width / 2, 0, map.height / 2));
+  const cover = shelter(map, scene);
+  const rain = precipitation(false, cover), snow = precipitation(true, cover);
   scene.add(sky, light, light.target, ambient, rain.sprite, snow.sprite);
   const strength = uniform(0.028);
   const threshold = uniform(2.2);
@@ -72,8 +92,10 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   let elapsed = 0;
 
   function setSky(state: SkyState) {
+    changed = true;
     weather = state;
     const { night, twilight, haze, direct, diffuse, flux } = state;
+    canopyLight.value = twilight;
     clouds.set(state);
     sky.sunPosition.value.copy(state.sun);
     const source = night ? state.moon : state.sun;
@@ -103,7 +125,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     threshold.value = 1 + twilight * 1.2;
     lakeFreeze.value = state.ice;
     snowCover.value = Math.min(1, state.snowDepth / 0.08);
-    wetness.value = state.wetness;
+    wetness.value = Math.max(wetness.value, state.wetness);
     dampSoil.value = state.moisture;
     rainfall.value = state.rain;
   }
@@ -167,6 +189,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     if (preset === current) return;
     if (!current || current.volume !== preset.volume || current.ssr !== preset.ssr || current.ao !== preset.ao || current.bloom !== preset.bloom) {
       active?.dispose();
+      changed = true;
       clouds.quality(preset.volume);
       active = effects(preset);
     }
@@ -189,7 +212,12 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
     const { wind, gust } = weather;
     const speed = Math.hypot(wind.x, wind.z);
     breeze.value.set(wind.x, wind.z).multiplyScalar(1 + pulse * gust / Math.max(speed, 1)).clampLength(0, 24);
+    // Rain wets the surface immediately. Residual films evaporate faster in sun and wind.
+    const drying = 0.005 + weather.direct * weather.twilight * 0.014 + Math.min(speed, 14) * 0.001;
+    wetness.value = Math.max(weather.wetness, wetness.value - drying * dt);
+    if (weather.rain || weather.snow) cover.update(camera.position, elapsed);
     clouds.move(weather, dt, renderer);
+    reflectSky(dt);
     const quality = current!.scale < 1 ? 0.45 : current!.scale === 1 ? 0.75 : 1;
     rain.move(camera, dt, weather.rain, quality);
     snow.move(camera, dt, weather.snow, quality);
@@ -199,7 +227,7 @@ export async function createView(map: Catalog, forceWebGL: boolean) {
   return { scene, camera, renderer, render, resize, lights, setSky, shadow: light.shadow, gpu };
 }
 
-function precipitation(snow: boolean) {
+function precipitation(snow: boolean, cover: ReturnType<typeof shelter>) {
   const count = snow ? 4600 : 7200;
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < positions.length; i += 3) {
@@ -213,13 +241,14 @@ function precipitation(snow: boolean) {
   const material = new T.SpriteNodeMaterial({ transparent: true, depthWrite: false, color: 0xeaf6ff });
   const p = seed.add(offset).mod(vec3(24, 12, 24)).sub(vec3(12, 3, 12));
   const phase = seed.x.mul(13).add(time.mul(seed.z.mul(0.05).add(1)));
-  material.positionNode = snow ? p.add(vec3(phase.sin(), phase.mul(2).cos().mul(0.26), phase.cos()).mul(0.28)) : p;
+  const center = snow ? p.add(vec3(phase.sin(), phase.mul(2).cos().mul(0.26), phase.cos()).mul(0.28)) : p;
+  material.positionNode = center;
   const variation = seed.y.mul(0.055).add(0.58);
   material.rotationNode = rotation;
   material.scaleNode = (snow ? vec2(0.057) : vec2(0.011, 0.21)).mul(variation);
   const radius = uv().sub(0.5).length();
   material.opacityNode = smoothstep(snow ? 0.16 : 0.04, 0.5, radius).oneMinus().mul(snow ? 0.97 : 0.65)
-    .mul(smoothstep(0.45, 1.8, p.length())).mul(smoothstep(8, 12, p.length()).oneMinus());
+    .mul(cover.exposure(center.add(cameraPosition))).mul(smoothstep(0.45, 1.8, p.length())).mul(smoothstep(8, 12, p.length()).oneMinus());
   const sprite = new T.Sprite(material);
   sprite.frustumCulled = false;
   const velocity = new T.Vector3(), drift = new T.Vector3(), inverse = new T.Quaternion();

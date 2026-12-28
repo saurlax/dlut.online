@@ -121,7 +121,7 @@ export function pavement(material: T.MeshStandardNodeMaterial) {
   const top = smoothstep(0.65, 0.95, normalWorld.y);
   const cover = smoothstep(0.63, 1.08, snowCover.mul(0.85).add(pattern.mul(0.62))).mul(top);
   const film = wetness.mul(top).mul(cover.oneMinus());
-  const pool = smoothstep(0.4, 0.61, pattern).mul(film);
+  const pool = smoothstep(0.4, 0.61, pattern.sub(wetness.oneMinus().mul(0.32))).mul(film);
   const rings = ripplesAt(1.8).mul(pool).mul(smoothstep(4, 16, positionView.length()).oneMinus());
   const road = materialColor.rgb.mul(film.mul(-0.34).add(1)).add(rings.mul(0.28));
   material.colorNode = mix(road, color(0xe0edf7).mul(grain(float(0))), cover);

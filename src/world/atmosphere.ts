@@ -1,4 +1,4 @@
-import { volumes } from "./volume";
+import { cloudUV, volumes } from "./volume";
 import * as T from "three/webgpu";
 import { cameraPosition, getViewPosition, uv, mix, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import type { SkyMesh } from "three/addons/objects/SkyMesh.js";
@@ -47,7 +47,7 @@ function weatherNoise() {
 
 export const noise = weatherNoise();
 
-export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLight) {
+export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLight, center: T.Vector3) {
   const ray = positionWorld.sub(cameraPosition).normalize();
   const day = uniform(1), convection = uniform(0);
   const moon = uniform(new T.Vector3());
@@ -80,7 +80,12 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
   const irradiance = uniform(new T.Color());
   const shadowUV = positionWorld.xz.div(3200).add(layers[0].offset)
     .add(sky.sunPosition.xz.mul(0.24).div(sky.sunPosition.y.max(0).add(0.075)));
-  const shadow = smoothstep(0.93, 1.26, texture(noise, shadowUV).r.add(layers[0].cover.mul(1.18)));
+  const flatShadow = smoothstep(0.93, 1.26, texture(noise, shadowUV).r.add(layers[0].cover.mul(1.18)));
+  const anchor = uniform(center);
+  const eye = uniform(camera.position);
+  const volumetric = uniform(0);
+  const atlas = texture(noise.clone(), cloudUV(positionWorld.sub(anchor), sky.sunPosition));
+  const shadow = mix(flatShadow, atlas.a, volumetric.mul(smoothstep(0.045, 0.18, sky.sunPosition.y)));
   Object.assign(light, { colorNode: irradiance.mul(shadow.mul(-0.48).add(1)) });
   const altitude = ray.y.max(0);
   const horizon = smoothstep(0, 0.22, altitude);
@@ -124,10 +129,12 @@ export function skyLayers(sky: SkyMesh, camera: T.Camera, light: T.DirectionalLi
     quality(enabled: boolean) {
       if (enabled === high) return;
       high = enabled;
+      volumetric.value = high ? 1 : 0;
       dirty = true;
       if (high) {
-        volume ??= volumes(layers, sky.sunPosition, day, cloudTint, convection);
-        volumeSky ??= vec4(mix(volume.sky(upper, ray), mist, wash), 1);
+        volume ??= volumes(layers, sky.sunPosition, day, cloudTint, convection, anchor);
+        atlas.value = volume.atlas;
+        volumeSky ??= vec4(mix(volume.sky(upper, ray, eye), mist, wash), 1);
         sky.material.colorNode = volumeSky;
       } else {
         sky.material.colorNode = flat;
