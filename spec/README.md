@@ -20,7 +20,7 @@ DLUT Online 支持三个校区的第一人称单机和多人漫游。浏览器�
 | --- | --- |
 | [index.html](../index.html) | 站点入口 |
 | [src/](../src/) | 漫游逻辑、输入与渲染 |
-| [server/](../server/) | 独立 Go 模块，使用 PocketBase 和 Pion |
+| [server/](../server/) | 独立 Go 模块，使用 PocketBase 和 Gorilla WebSocket |
 | [campuses/](../campuses/) | 每个校区一个本地 Blender 文件 |
 | [scripts/](../scripts/) | [编辑与导出校区](campus.md#编辑校区)、构建地图索引和植被分块 |
 | `references/` | 本地原始参考资料，来源见[署名说明](campus.md#资料来源) |
