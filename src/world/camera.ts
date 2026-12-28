@@ -1,6 +1,6 @@
 import * as T from "three";
 
-export type Motion = { x: number; z: number; yaw: number; run: boolean; ms: number };
+export type Motion = { x: number; z: number; yaw: number; run: boolean; jump?: boolean; ms: number };
 
 const defaultPitch = 0.12;
 const pitchLimit = 1.47;
@@ -11,6 +11,15 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
   camera.rotation.x = T.MathUtils.clamp(pitch, -pitchLimit, pitchLimit);
   const keys = new Set<string>();
   let enabled = true;
+  let jumpRequested = false;
+  const jumpButton = document.querySelector<HTMLButtonElement>("#jumpButton")!;
+  jumpButton.onpointerdown = event => {
+    if (enabled && event.button === 0) jumpRequested = true;
+  };
+  jumpButton.onclick = event => {
+    if (enabled && event.detail === 0) jumpRequested = true;
+    jumpButton.blur();
+  };
   const stick = document.querySelector<HTMLElement>("#stick")!;
   const knob = stick.firstElementChild as HTMLElement;
   const axis = new T.Vector2();
@@ -50,6 +59,7 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
   stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); steer(e); };
   stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) steer(e); };
   function reset() {
+    jumpRequested = false;
     keys.clear();
     axis.set(0, 0);
     knob.style.transform = "";
@@ -57,7 +67,14 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
   }
   stick.onlostpointercapture = reset;
   addEventListener("blur", reset);
-  addEventListener("keydown", e => { if (enabled && !e.repeat) keys.add(e.code); });
+  addEventListener("keydown", e => {
+    if (!enabled || e.repeat || e.isComposing) return;
+    if (e.code === "Space") {
+      if (e.target instanceof HTMLButtonElement || e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      jumpRequested = true;
+    } else keys.add(e.code);
+  });
   addEventListener("keyup", e => keys.delete(e.code));
   return {
     faceNorth() { camera.rotation.set(defaultPitch, 0, 0); },
@@ -65,6 +82,11 @@ export function firstPerson(camera: T.PerspectiveCamera, canvas: HTMLCanvasEleme
       enabled = !value;
       reset();
       if (value && document.pointerLockElement) document.exitPointerLock();
+    },
+    takeJump() {
+      const requested = jumpRequested;
+      jumpRequested = false;
+      return requested;
     },
     input(ms: number): Motion {
       const yaw = camera.rotation.y;

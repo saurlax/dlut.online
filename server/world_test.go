@@ -72,6 +72,40 @@ func TestWalkBudgetAndTeleport(t *testing.T) {
 	}
 }
 
+func TestJump(t *testing.T) {
+	r := testRoom()
+	now := time.Now()
+	c := &client{lastMove: now}
+	r.join(c, 1)
+	move := command{Type: "move", MS: 50, Jump: true, Seq: 1}
+	r.input(c, move, now)
+	if c.state(now).JumpMS != 700 {
+		t.Fatal("stationary jump did not start")
+	}
+	move.Seq, move.X = 2, 1
+	r.grid.blocked[10*200+11] = true
+	c.X = 10.99
+	r.input(c, move, now.Add(300*time.Millisecond))
+	if c.state(now.Add(300*time.Millisecond)).JumpMS != 400 || c.X != 10.99 {
+		t.Fatal("airborne input restarted jump or crossed a blocked cell")
+	}
+	now = now.Add(700 * time.Millisecond)
+	if c.state(now).JumpMS != 0 {
+		t.Fatal("idle player did not land")
+	}
+	move.Seq = 3
+	r.input(c, move, now)
+	if c.state(now).JumpMS != 700 {
+		t.Fatal("could not jump after landing")
+	}
+	r.input(c, command{Type: "teleport", Seq: 4, X: 20, Z: 15}, now)
+	move.Seq = 5
+	r.input(c, move, now)
+	if c.state(now).JumpMS != 0 || c.Revision != 1 {
+		t.Fatal("teleport retained jump or accepted stale input")
+	}
+}
+
 func TestChatRateLimitAndSender(t *testing.T) {
 	r := testRoom()
 	a, b := &client{events: make(chan packet, 4)}, &client{events: make(chan packet, 4)}

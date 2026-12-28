@@ -8,7 +8,7 @@ import { request, type Catalog } from "./world/catalog";
 import { createView } from "./world/render";
 import { campusStream } from "./world/stream";
 import { visitors } from "./world/visitors";
-import { terrain } from "./world/walking";
+import { jumpDuration, jumpHeight, terrain } from "./world/walking";
 
 if (!/Windows NT/.test(navigator.userAgent)) document.documentElement.classList.add("touch-controls");
 
@@ -47,7 +47,8 @@ const weather = observeWeather(id, multiplayer, query.get("time"),
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
 const position = { x: map.spawn[0], z: map.spawn[1] };
-let seq = 0, revision = 0, pendingJump = 0;
+let landsAt = 0;
+let seq = 0, revision = 0, pendingTeleport = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
 let pending: (Motion & { seq: number })[] = [];
 let arrival: { x: number; z: number } | undefined;
@@ -72,11 +73,11 @@ const ui = controls(id, map, {
   viewpoint() {
     return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
   },
-  jump(p, spawn) {
+  teleport(p, spawn) {
     if (spawn) view.faceNorth();
-    if (!session) { Object.assign(position, p); return; }
-    pendingJump = ++seq;
-    session.jump(p, seq);
+    if (!session) { Object.assign(position, p); landsAt = 0; return; }
+    pendingTeleport = ++seq;
+    session.teleport(p, seq);
   },
   chat(text) { session?.chat(text); },
 });
@@ -88,23 +89,28 @@ const session = multiplayer ? connect(id, {
     if (!online) {
       lastYaw = NaN;
       people?.sync([]);
+      landsAt = 0;
       pending = [];
-      pendingJump = 0;
+      pendingTeleport = 0;
     }
   },
   state([self, ...others]) {
     ui.name(self.name);
     people?.sync(others);
-    if (pendingJump <= self.ack) pendingJump = 0;
+    if (pendingTeleport <= self.ack) pendingTeleport = 0;
+    if (revision !== self.revision) landsAt = 0;
     revision = self.revision;
     position.x = self.x;
     position.z = self.z;
+    if (pending.some(input => input.jump && input.seq <= self.ack)) {
+      landsAt = Math.min(landsAt, performance.now() + (self.jumpMs ?? 0));
+    }
     // Replay only movement that the server has not yet acknowledged.
     pending = pending.filter(input => input.seq > self.ack);
     for (const input of pending) ground.move(position, input);
     if (arrival) {
-      pendingJump = ++seq;
-      session!.jump(arrival, seq);
+      pendingTeleport = ++seq;
+      session!.teleport(arrival, seq);
       arrival = undefined;
     }
   },
@@ -143,11 +149,17 @@ if (recording) {
     needsResize = false;
   }
   elapsed = Math.min(elapsed + dt, 100);
+  const jump = view.takeJump() && now >= landsAt;
   if (!session) {
+    if (jump) landsAt = now + jumpDuration;
     ground.move(position, view.input(dt));
-  } else if (session.online && !pendingJump && elapsed >= 50 && pending.length < 60) {
+  } else if (session.online && !pendingTeleport && (elapsed >= 50 || (jump && elapsed > 0)) && pending.length < 60) {
     const input = view.input(elapsed);
-    if (input.x || input.z || lastYaw !== input.yaw) {
+    if (jump) {
+      landsAt = now + jumpDuration;
+      input.jump = true;
+    }
+    if (jump || input.x || input.z || lastYaw !== input.yaw) {
       ground.move(position, input);
       lastYaw = input.yaw;
       pending.push({ ...input, seq: ++seq });
@@ -156,8 +168,8 @@ if (recording) {
     elapsed = 0;
   }
   const predicted = { ...position };
-  if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
-  camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
+  if (session?.online && !pendingTeleport && pending.length < 60) ground.move(predicted, view.input(elapsed));
+  camera.position.set(predicted.x, 1.65 + jumpHeight(landsAt - now) + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now, quality.preset);
   people?.update(camera, now, dt / 1000, viewHeight);
   ui.updateMinimap();
