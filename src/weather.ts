@@ -166,11 +166,10 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
     if (preview === "night") fixed = 21 * 60;
     if (preview === "day") fixed = 12 * 60;
     minutes.oninput = () => { fixed = minutes.valueAsNumber; show(); };
-    live.onclick = () => { fixed = undefined; show(); };
-    document.querySelector<HTMLButtonElement>("#restore")!.onclick = () => {
+    live.onclick = () => {
       fixed = undefined;
-      preset = 0;
       show();
+      minutes.focus();
     };
     presets.forEach((button, i) => {
       button.onclick = () => { preset = i; show(); };
@@ -194,7 +193,7 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
       minutes.valueAsNumber = fixed ?? Math.floor((now - midnight) / 60000);
       minutes.setAttribute("aria-valuetext", time);
       hour.textContent = time;
-      live.setAttribute("aria-pressed", String(fixed === undefined));
+      live.hidden = fixed === undefined;
       presets.forEach((button, i) => button.setAttribute("aria-pressed", String(i === preset)));
     }
     const state = atmosphere(date, latitude, longitude, weather, fixed !== undefined, selected);

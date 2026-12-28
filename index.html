@@ -30,7 +30,7 @@
       <div class="clockRow">
         <label for="minutes">北京时间</label>
         <output id="hour" for="minutes"></output>
-        <button id="liveTime" aria-pressed="true" aria-label="实时校区时间">实时</button>
+        <button id="liveTime" hidden>回到现在</button>
       </div>
       <input type="range" id="minutes" min="0" max="1439" step="1">
       <div class="ticks" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
@@ -44,7 +44,6 @@
         <button data-code="71" data-clouds=".9"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2v28M4 9l24 14M4 23 28 9M12 5l4 4 4-4m-8 22 4-4 4 4M5 14l5-1-1-5m14 16-1-5 5-1M5 18l5 1-1 5M23 8l-1 5 5 1"/></svg>雪</button>
         <button data-code="80" data-clouds=".65"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12a6 6 0 1 1 11-5M10 1v2M2 5l2 1M10 21a5 5 0 0 1 0-10 8 8 0 0 1 15 2 4 4 0 0 1 0 8ZM14 25l-2 4m9-4-2 4"/></svg>阵雨</button>
       </div>
-      <footer><button id="restore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>恢复实时天气和时间</button></footer>
     </dialog>
     <nav aria-label="校园">
       <button id="fullscreenButton" hidden aria-keyshortcuts="F">
