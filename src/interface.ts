@@ -304,6 +304,34 @@ export function controls(id: Campus, current: Catalog, actions: {
       }
     };
   }
+  const categories = Array.from(settings.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  function selectCategory(selected: HTMLButtonElement) {
+    for (const tab of categories) {
+      const active = tab === selected;
+      tab.tabIndex = active ? 0 : -1;
+      tab.autofocus = active;
+      tab.setAttribute("aria-selected", String(active));
+      element(tab.getAttribute("aria-controls")!).hidden = !active;
+    }
+    settings.scrollTop = 0;
+    selected.focus({ preventScroll: true });
+  }
+  categories.forEach((tab, i) => {
+    tab.onclick = () => selectCategory(tab);
+    tab.onkeydown = event => {
+      const count = categories.length;
+      let next: number;
+      switch (event.key) {
+        case "ArrowLeft": next = (i + count - 1) % count; break;
+        case "ArrowRight": next = (i + 1) % count; break;
+        case "Home": next = 0; break;
+        case "End": next = count - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      selectCategory(categories[next]);
+    };
+  });
   element<HTMLButtonElement>("settingsButton").disabled = false;
   element("settingsButton").onclick = () => show(settings);
   element("mapButton").onclick = () => show(atlas);

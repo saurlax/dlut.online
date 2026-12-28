@@ -95,6 +95,11 @@
             <rect x="2" y="4" width="20" height="14" rx="1"/><path d="M12 18v3m-5 0h10"/>
           </svg>画面
         </button>
+        <button role="tab" id="aboutTab" aria-controls="about" aria-selected="false" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v.5M10 11h2v6m-2 0h4"/>
+          </svg>关于
+        </button>
       </div>
       <section id="quality" role="tabpanel" aria-labelledby="displayTab">
         <div class="presetTitle">
@@ -137,6 +142,17 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1.5 8"/></svg>还原预设
           </button>
         </footer>
+      </section>
+      <section id="about" role="tabpanel" aria-labelledby="aboutTab" hidden>
+        <h3>DLUT Online</h3>
+        <p>在大连理工大学的开发区、凌水和盘锦校区自由漫游。</p>
+        <dl>
+          <div><dt>项目主页</dt><dd><a href="https://github.com/saurlax/dlut.online" target="_blank" rel="noopener noreferrer">saurlax/dlut.online</a></dd></div>
+          <div><dt>天气数据</dt><dd><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></dd></div>
+          <div><dt>地图数据</dt><dd><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></dd></div>
+          <div><dt>地图许可</dt><dd><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a></dd></div>
+          <div><dt>场景渲染</dt><dd><a href="https://threejs.org/" target="_blank" rel="noopener noreferrer">Three.js</a></dd></div>
+        </dl>
       </section>
     </dialog>
     <dialog id="atlas" aria-label="校园导览图">
