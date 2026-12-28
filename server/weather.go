@@ -31,6 +31,16 @@ type weatherCache struct {
 	retry   time.Time
 }
 
+// Open-Meteo's WMO interpretation codes, also labeled in src/weather.ts.
+func validWeatherCode(code int) bool {
+	switch code {
+	case 0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67,
+		71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99:
+		return true
+	}
+	return false
+}
+
 func (c *weatherCache) fetch() *conditions {
 	client := http.Client{Timeout: 6 * time.Second}
 	res, err := client.Get(c.url)
@@ -46,14 +56,14 @@ func (c *weatherCache) fetch() *conditions {
 		return nil
 	}
 	w := &data.Current
-	if w.Time <= 0 || w.Temperature == nil || w.Code == nil || *w.Code < 0 || *w.Code > 99 ||
+	if w.Time <= 0 || w.Temperature == nil || w.Code == nil || !validWeatherCode(*w.Code) ||
 		w.Cloud == nil || *w.Cloud < 0 || *w.Cloud > 100 {
 		return nil
 	}
 	return w
 }
 
-func (c *weatherCache) get(now time.Time) *conditions {
+func (c *weatherCache) get(now time.Time) (*conditions, time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !now.Before(c.retry) {
@@ -64,18 +74,18 @@ func (c *weatherCache) get(now time.Time) *conditions {
 		}
 	}
 	if c.current == nil || c.current.Time <= now.Unix()-3600 {
-		return nil
+		return nil, c.retry
 	}
-	return c.current
+	return c.current, c.retry
 }
 
 func (c *weatherCache) serve(r *core.RequestEvent) error {
 	r.Response.Header().Set("Cache-Control", "no-store")
-	current := c.get(time.Now())
+	current, refresh := c.get(time.Now())
 	if current == nil {
 		return r.JSON(http.StatusServiceUnavailable, nil)
 	}
-	return r.JSON(http.StatusOK, map[string]any{"current": current})
+	return r.JSON(http.StatusOK, map[string]any{"current": current, "refreshAt": refresh.UnixMilli()})
 }
 
 func newWeather(loc location) *weatherCache {

@@ -16,6 +16,7 @@ export function controls(id: Campus, current: Catalog, actions: {
 }) {
   const settings = element<HTMLDialogElement>("settings");
   const atlas = element<HTMLDialogElement>("atlas");
+  const climate = element<HTMLDialogElement>("climate");
   const conversation = element<HTMLDialogElement>("conversation");
   const form = conversation.querySelector("form")!;
   const input = form.querySelector("input")!;
@@ -268,7 +269,7 @@ export function controls(id: Campus, current: Catalog, actions: {
     atlas.classList.remove("raised", "folding");
   }
   atlas.oncancel = e => { e.preventDefault(); fold(); };
-  for (const dialog of [atlas, conversation, settings]) {
+  for (const dialog of [atlas, conversation, settings, climate]) {
     const close = dialog === atlas ? fold : () => dialog.close();
     for (const button of dialog.querySelectorAll<HTMLButtonElement>(".close")) button.onclick = close;
     dialog.onclose = () => {
@@ -308,16 +309,20 @@ export function controls(id: Campus, current: Catalog, actions: {
     const chat = element("chatButton");
     chat.hidden = false;
     chat.onclick = () => show(conversation);
+  } else {
+    const adjust = element("adjust");
+    adjust.hidden = false;
+    adjust.onclick = () => show(climate);
   }
   addEventListener("keydown", e => {
-    if (e.repeat || e.isComposing || settings.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.repeat || e.isComposing || settings.open || climate.open || conversation.open || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "KeyF" && !atlas.open && !fullscreen.hidden) {
       e.preventDefault();
       fullscreen.click();
     } else if (e.code === "KeyM") {
       e.preventDefault();
       if (atlas.open) fold(); else show(atlas);
-    } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement)) {
+    } else if (actions.multiplayer && e.key === "Enter" && !atlas.open && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
       e.preventDefault();
       show(conversation);
     }

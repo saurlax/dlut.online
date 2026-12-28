@@ -2,17 +2,13 @@ import locations from "../server/campuses.json";
 
 type Weather = { time: number; temperature_2m: number; weather_code: number; cloud_cover: number };
 
-function describe(code: number) {
-  if (code >= 95) return "雷雨";
-  if (code === 85 || code === 86) return "阵雪";
-  if (code >= 80) return "阵雨";
-  if (code >= 70) return "雪";
-  if (code >= 66 || code === 56 || code === 57) return "冻雨";
-  if (code >= 60) return "雨";
-  if (code >= 50) return "毛毛雨";
-  if (code >= 45) return "雾";
-  return ["晴", "晴间多云", "多云", "阴"][code];
-}
+const descriptions: Record<number, string> = {
+  0: "晴", 1: "晴间多云", 2: "多云", 3: "阴", 45: "雾", 48: "雾",
+  51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨", 56: "冻雨", 57: "冻雨",
+  61: "雨", 63: "雨", 65: "雨", 66: "冻雨", 67: "冻雨",
+  71: "雪", 73: "雪", 75: "雪", 77: "雪", 80: "阵雨", 81: "阵雨", 82: "阵雨",
+  85: "阵雪", 86: "阵雪", 95: "雷雨", 96: "雷雨", 99: "雷雨",
+};
 
 function solarPosition(date: Date, latitude: number, longitude: number) {
   const rad = Math.PI / 180;
@@ -50,20 +46,61 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
   let offset = 0;
   let loading = true;
 
+  const minutes = document.querySelector<HTMLInputElement>("#minutes")!;
+  const hour = document.querySelector("output#hour")!;
+  const live = document.querySelector<HTMLButtonElement>("#liveTime")!;
+  const presets = document.querySelector("#presets")!;
+  const options = [
+    { label: "实时", clouds: 0 }, { label: "晴", clouds: 0 }, { label: "多云", clouds: 0.55 },
+    { label: "阴", clouds: 1 }, { label: "雾", clouds: 0.8 }, { label: "雨", clouds: 0.95 },
+    { label: "雪", clouds: 0.9 }, { label: "阵雨", clouds: 0.65 },
+  ];
+  let preset = 0;
+  let fixed: number | undefined;
+  if (!multiplayer) {
+    if (preview === "night") fixed = 21 * 60;
+    if (preview === "day") fixed = 12 * 60;
+    minutes.oninput = () => { fixed = minutes.valueAsNumber; show(); };
+    live.onclick = () => { fixed = undefined; show(); };
+    document.querySelector<HTMLButtonElement>("#restore")!.onclick = () => {
+      fixed = undefined;
+      preset = 0;
+      show();
+    };
+    for (const [i, option] of options.entries()) {
+      const button = document.createElement("button");
+      button.textContent = option.label;
+      button.onclick = () => { preset = i; show(); };
+      presets.append(button);
+    }
+  }
+
   function show() {
-    const date = new Date(Date.now() + offset);
-    if (weather && date.getTime() - weather.time * 1000 >= 3600000) weather = undefined;
-    const label = weather && describe(weather.weather_code);
-    const summary = weather ? `${label}  ${Math.round(weather.temperature_2m)}°C` : loading ? "天气加载中" : "天气暂不可用";
-    display.textContent = `${clock.format(date)}   ${summary}`;
+    const now = Date.now() + offset;
+    if (weather && now - weather.time * 1000 >= 3600000) weather = undefined;
+    // Keep the campus calendar day even if the browser uses another time zone.
+    const midnight = Math.floor((now + 8 * 3600000) / 86400000) * 86400000 - 8 * 3600000;
+    const date = new Date(fixed === undefined ? now : midnight + fixed * 60000);
+    const time = clock.format(date);
+    const selected = preset ? options[preset] : undefined;
+    const label = selected?.label ?? (weather && descriptions[weather.weather_code]);
+    const summary = selected ? selected.label : weather ? `${label}  ${Math.round(weather.temperature_2m)}°C`
+      : loading ? "天气加载中" : "天气暂不可用";
+    display.textContent = `${time}   ${summary}`;
+    if (!multiplayer) {
+      minutes.valueAsNumber = fixed ?? Math.floor((now - midnight) / 60000);
+      minutes.setAttribute("aria-valuetext", time);
+      hour.textContent = time;
+      live.setAttribute("aria-pressed", String(fixed === undefined));
+      Array.from(presets.children).forEach((button, i) => button.setAttribute("aria-pressed", String(i === preset)));
+    }
     const sun = solarPosition(date, latitude, longitude);
-    const night = preview === "night" || (preview !== "day" && sun.y < -0.06);
     update({
-      sun, night, clouds: weather ? weather.cloud_cover / 100 : 0.39, fog: label === "雾",
-      precipitation: label?.includes("雪") ? "snow" : label?.includes("雨") ? "rain" : undefined,
+      sun, night: sun.y < -0.06, clouds: selected?.clouds ?? (weather ? weather.cloud_cover / 100 : 0.39),
+      fog: label === "雾", precipitation: label?.includes("雪") ? "snow" : label?.includes("雨") ? "rain" : undefined,
     });
     clearTimeout(tick);
-    tick = window.setTimeout(show, 60000 - date.getTime() % 60000);
+    tick = window.setTimeout(show, 60000 - now % 60000);
   }
 
   async function refresh() {
@@ -73,13 +110,16 @@ export function observeWeather(id: keyof typeof locations, multiplayer: boolean,
       const server = Date.parse(response.headers.get("Date") ?? "");
       if (multiplayer && Number.isFinite(server)) offset = server - Date.now();
       if (!response.ok) return;
-      const w = (await response.json())?.current;
+      const data = await response.json();
+      const w = data?.current;
       const age = Date.now() + offset - w?.time * 1000;
       if (!Number.isInteger(w?.time) || age < -900000 || age >= 3600000 ||
           !Number.isFinite(w.temperature_2m) || !Number.isInteger(w.cloud_cover) || w.cloud_cover < 0 || w.cloud_cover > 100 ||
-          !Number.isInteger(w.weather_code) || !describe(w.weather_code) || w.weather_code > 99) return;
+          !Number.isInteger(w.weather_code) || !descriptions[w.weather_code]) return;
       weather = w;
-      delay = Math.max(60000, Math.min(900000, 1800000 - age));
+      delay = multiplayer && Number.isFinite(data.refreshAt)
+        ? Math.max(1000, Math.min(900000, data.refreshAt - (Date.now() + offset) + 1000))
+        : Math.max(60000, Math.min(900000, 1800000 - age));
     } catch {
       // Retain the last observation until it expires.
     } finally {

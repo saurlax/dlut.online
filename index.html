@@ -9,8 +9,17 @@
   <body>
     <aside id="weather">
       <strong id="conditions"></strong>
+      <button id="adjust" hidden aria-haspopup="dialog" aria-controls="climate">调整</button>
       <div><span id="mode"></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>
     </aside>
+    <dialog id="climate" aria-label="时间与天气">
+      <header><strong>时间与天气</strong><button class="close" aria-label="完成调整">完成</button></header>
+      <label for="minutes">北京时间 <output id="hour" for="minutes"></output></label>
+      <button id="liveTime" aria-pressed="true">实时</button>
+      <input type="range" id="minutes" min="0" max="1439" step="1">
+      <div id="presets" role="group" aria-label="天气"></div>
+      <button id="restore">恢复实时天气和时间</button>
+    </dialog>
     <nav aria-label="校园">
       <button id="fullscreenButton" hidden aria-keyshortcuts="F">
         <svg viewBox="0 0 36 36" aria-hidden="true">
