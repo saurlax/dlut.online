@@ -9,13 +9,13 @@ type Route = [species: Species, x: number, z: number, phase: number, paving?: nu
 // Centres of clear patches on the one-metre campus grids. Paired birds share a circuit.
 const routes: Record<"eda" | "lingshui" | "panjin", Route[]> = {
   eda: [
-    ["cat", 502, 1084, 0, 0.081], ["cat", 729, 1053, 2, 0, 0x49434a], ["cat", 968, 978, 4],
-    ["dog", 540, 1084, 3, 0.081], ["dog", 734, 746, 1], ["boar", 485, 912, 2],
+    ["cat", 502, 1084, 0, 0.081], ["cat", 729, 1053, 2, 0, 0x49434a], ["cat", 968, 978, 4, 0.162],
+    ["dog", 540, 1084, 3, 0.081], ["dog", 734, 746, 1, 0.024], ["boar", 485, 912, 2],
     ["duck", 521, 1065, 0], ["duck", 521, 1065, 0.8],
     ["duck", 560, 932, 2], ["duck", 560, 932, 3],
   ],
   lingshui: [
-    ["cat", 1334, 1314, 2], ["cat", 413, 785, 1, 0, 0x55535c], ["cat", 989, 1013, 0],
+    ["cat", 1334, 1314, 2, 0.038], ["cat", 413, 785, 1, 0, 0x55535c], ["cat", 989, 1013, 0],
     ["dog", 1342, 1250, 1], ["dog", 1305, 1451, 2],
     ["swan", 992, 1006, 0], ["swan", 992, 1006, 1.3],
     ["swan", 966, 979, 2], ["swan", 966, 979, 3.4],
@@ -23,7 +23,7 @@ const routes: Record<"eda" | "lingshui" | "panjin", Route[]> = {
     ["duck", 960, 970, 2], ["duck", 960, 970, 2.8],
   ],
   panjin: [
-    ["cat", 524, 781, 1], ["cat", 327, 822, 2, 0, 0x49434a],
+    ["cat", 524, 781, 1, 0.038], ["cat", 327, 822, 2, 0, 0x49434a],
     ["dog", 538, 710, 3], ["dog", 814, 480, 0],
     ["duck", 459, 769, 1], ["duck", 459, 769, 1.8],
     ["duck", 440, 730, 0], ["duck", 440, 730, 1],
