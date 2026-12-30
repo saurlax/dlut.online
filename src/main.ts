@@ -34,7 +34,7 @@ const index = await request(`/campuses/${id}/stream/index.json`);
 const multiplayer = index.headers.get("X-DLUT-Multiplayer") === "1";
 const map: Catalog = await index.json();
 const preference = rendererPreference();
-const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, preference === "gl");
+const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, id, preference === "gl");
 const recording = import.meta.env.MODE === "director" && !multiplayer;
 const { stream, setTime } = campusStream(scene, map, shadow, lights);
 function applySky(state: SkyState) {

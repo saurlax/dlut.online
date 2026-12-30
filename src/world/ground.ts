@@ -9,6 +9,8 @@ import type { Streetlights } from "./lighting";
 import { meadow } from "./meadow";
 import type { Catalog } from "./catalog";
 
+export const waterLevel = -0.16;
+
 const colors: Record<string, number> = {
   outside: 0x89905f, grass: 0x94a858, woodland: 0x586935, water: 0x698963,
   bridge: 0xb1a58d, track: 0x9f5140, court: 0x508275, field: 0x618848,
@@ -183,7 +185,7 @@ export function landscape(scene: T.Scene, map: Catalog, sun: T.Vector3, lights: 
   });
   lake.rotation.x = land.rotation.x;
   lake.position.copy(land.position);
-  lake.position.y = -0.16;
+  lake.position.y = waterLevel;
   const rings = ripplesAt(1.3).mul(smoothstep(6, 28, positionView.length()).oneMinus());
   const water = (lake.material.colorNode as T.Node<"vec3">).mul(0.64).add(lake.waterColor.mul(0.45));
   lake.material.colorNode = winterLake(texture, water, rings);

@@ -91,7 +91,15 @@
 - `stream/index.json` 包含地图尺寸、地表游程、通行区间、出生点、地标、建筑轮廓和资源地址。[通行网格生成器](../scripts/walkable.ts)在开发区只标记水面，模型碰撞三角面保存在 `collision`。其他校区将校区外部、水面和建筑内部标为不可通行，按奇偶规则保留中庭。浏览器和 Go 服务共用按行排列的左闭右开区间。
 - `stream/trees-*.json` 按 128 米见方的网格划分植被，文件名中的坐标表示块中心。[流式加载模块](streaming.md)按距离和视野请求建筑与植被。
 
+## 校园动物
+
+[动物活动区](../src/world/wildlife.ts)按地图上的可通行地面、林地和水域布置。三校区都有猫和狗，开发区双湖、凌水湖和盘锦河道可见野鸭。凌水湖另有三对黑天鹅，开发区北湖西侧林缘有一头野猪。翔雕像广场的猫狗沿两侧平台活动，脚底高度计入花岗岩铺装高出平台的 8.1 厘米。
+
 ## 资料来源
+
+- [大连理工大学校友会 2024 年回顾](https://alumni.dlut.edu.cn/info/1004/14902.htm)记载凌水湖引入六只黑天鹅及野鸭来访。天鹅数量取自引入记录。
+- 猫狗参考[校园流浪猫救助报道](https://finance.sina.com.cn/tech/roll/2026-07-31/doc-inikshrr1336913.shtml)、[盘锦校区“喵呜屋”项目](https://pjxqtw.dlut.edu.cn/info/1067/10141.htm)和[保卫处流浪犬记录](https://gach.dlut.edu.cn/info/1079/9204.htm)。
+- [开发区校区](https://drise.dlut.edu.cn/info/1027/6803.htm)位于大黑山南麓，[盘锦校区](https://yx.dlut.edu.cn/pjxq/dlwz.htm)位于辽河入海口西侧。开发区野猪采用玩家提供的待核实目击线索。两校区的野鸭、各校区猫狗的分布及所有动物路线均为场景设计。
 
 道路、水面和建筑轮廓使用 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的数据，适用 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。开发区建筑来自 DLUT Online 历史版本，保留矿物涂层、陶瓷贴面和校徽。旧版建筑原件存放于本地 `references/eda/buildings/blender/`。
 
