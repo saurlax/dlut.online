@@ -40,15 +40,13 @@ function current(id: string, key: string) {
 export async function prepareAssets() {
   const source = (id: string) => "campuses/" + id + ".blend";
   const archive = ids.some(id => !existsSync(source(id))) ? assetPackage() : undefined;
-  const tools = fingerprint(["scripts/blender.py", "scripts/campus.ts", "scripts/walkable.ts", "node_modules/gltfpack/package.json"]);
+  const tools = fingerprint(["scripts/blender.py", "scripts/campus.ts", "scripts/models.ts", "scripts/terrain.ts", "scripts/walkable.ts", "node_modules/gltfpack/package.json"]);
   const spawnKey = fingerprint(["scripts/assets.ts"]);
   const keys = new Map<Campus, string>();
   const exportIds: string[] = [], extractIds: string[] = [];
   for (const id of ids) {
     const local = existsSync(source(id));
-    const inputs = [source(id)];
-    if (id === "panjin") inputs.push("scripts/panjin.py");
-    const key = (local ? tools + fingerprint(inputs) : "zip-" + archive!.hash) + spawnKey;
+    const key = (local ? tools + fingerprint([source(id)]) : "zip-" + archive!.hash) + spawnKey;
     if (current(id, key)) continue;
     keys.set(id, key);
     (local ? exportIds : extractIds).push(id);
