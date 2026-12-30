@@ -1,7 +1,7 @@
 import type { Motion } from "./world/camera";
 import type { Position } from "./world/walking";
 
-export type Player = Position & { id: string; name: string; yaw: number; revision: number; ack: number };
+export type Player = Position & { id: string; name: string; yaw: number; revision: number; ack: number; jumpMs?: number };
 type State = { type: "state"; tick: number; players: Player[] };
 type Message = State | { type: "chat" | "error"; text: string; name?: string };
 
@@ -51,7 +51,7 @@ export function connect(campus: string, events: {
   return {
     get online() { return online; },
     move(input: Motion, seq: number, revision: number) { send({ type: "move", ...input, seq, revision }); },
-    jump(p: Position, seq: number) { send({ type: "teleport", ...p, seq }); },
+    teleport(p: Position, seq: number) { send({ type: "teleport", ...p, seq }); },
     chat(text: string) { send({ type: "chat", text }); },
   };
 }

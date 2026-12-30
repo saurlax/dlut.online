@@ -1,4 +1,5 @@
 import * as T from "three";
+import { jumpHeight } from "./walking";
 import { canvasFont } from "../font";
 import type { Player } from "../network";
 
@@ -53,10 +54,10 @@ function visitor(player: Player) {
   tag.center.set(0.5, 0);
   tag.position.y = 1.86;
   body.add(tag);
-  body.position.set(player.x, 0, player.z);
+  body.position.set(player.x, player.y, player.z);
   body.rotation.y = player.yaw;
   return {
-    body, tag, limbs, target: player,
+    body, tag, limbs, shadow, target: player, landsAt: 0,
     release() {
       body.removeFromParent();
       texture.dispose();
@@ -83,18 +84,21 @@ export function visitors(scene: T.Scene, elevation: (x: number, z: number) => nu
           scene.add(actor.body);
           actors.set(p.id, actor);
         }
-        if (actor.target.revision !== p.revision) actor.body.position.set(p.x, 0, p.z);
+        if (actor.target.revision !== p.revision) actor.body.position.set(p.x, p.y, p.z);
+        actor.landsAt = p.jumpMs ? performance.now() + p.jumpMs : 0;
         actor.target = p;
       }
     },
     update(camera: T.Camera, now: number, dt: number, viewHeight: number) {
       const alpha = 1 - Math.exp(-14 * dt);
       const labelWidth = 2 * 116 / (viewHeight * camera.projectionMatrix.elements[5]);
-      for (const { body, tag, limbs, target } of actors.values()) {
+      for (const { body, tag, limbs, shadow, landsAt, target } of actors.values()) {
         const dx = target.x - body.position.x, dz = target.z - body.position.z;
         body.position.x += dx * alpha;
         body.position.z += dz * alpha;
-        body.position.y = elevation(body.position.x, body.position.z);
+        const height = jumpHeight(landsAt - now);
+        shadow.position.y = 0.012 - height;
+        body.position.y = target.y + height + elevation(body.position.x, body.position.z);
         const angle = target.yaw - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
         const swing = Math.min(0.55, Math.hypot(dx, dz) * 1.8) * Math.sin(now / 94);

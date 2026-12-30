@@ -49,19 +49,12 @@
       </div>
     </dialog>
     <nav aria-label="校园">
-      <button id="settingsButton" disabled aria-label="设置" aria-controls="settings" aria-haspopup="dialog">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M4 8h5m8 0h15M4 18h15m8 0h5M4 28h8m8 0h12"/>
-          <circle cx="13" cy="8" r="3.5"/><circle cx="23" cy="18" r="3.5"/><circle cx="16" cy="28" r="3.5"/>
-        </svg>
-        <span>设置</span>
-      </button>
       <button id="chatButton" hidden aria-label="校区聊天" aria-keyshortcuts="Enter">
         <svg viewBox="0 0 36 36" aria-hidden="true">
           <path d="M6 25Q2 22 3 15 4 5 17 5q15-1 16 10 1 13-16 12l-10 5 2-6Z"/>
           <path stroke-width="3.8" d="M11 16h.1m6.8 0h.1m6.8 0h.1"/>
         </svg>
-        <span>聊天</span><kbd aria-hidden="true">↵</kbd>
+        <span>聊天</span>
       </button>
       <button id="fullscreenButton" hidden>
         <svg viewBox="0 0 36 36" aria-hidden="true">
@@ -70,7 +63,17 @@
         </svg>
         <span>全屏</span>
       </button>
+      <button id="settingsButton" disabled aria-label="设置" aria-controls="settings" aria-haspopup="dialog">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M4 8h5m8 0h15M4 18h15m8 0h5M4 28h8m8 0h12"/>
+          <circle cx="13" cy="8" r="3.5"/><circle cx="23" cy="18" r="3.5"/><circle cx="16" cy="28" r="3.5"/>
+        </svg>
+        <span>设置</span>
+      </button>
     </nav>
+    <button id="jumpButton" aria-label="跳跃" aria-keyshortcuts="Space">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 14 16 5l9 9M16 5v17M6 27h20"/></svg>
+    </button>
     <div id="stick"><span></span></div>
     <div id="recent" aria-live="polite"></div>
     <dialog id="settings" aria-labelledby="settingsTitle">

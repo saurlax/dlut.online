@@ -8,7 +8,7 @@ import { request, type Catalog } from "./world/catalog";
 import { createView } from "./world/render";
 import { campusStream } from "./world/stream";
 import { visitors } from "./world/visitors";
-import { terrain } from "./world/walking";
+import { jumpDuration, jumpHeight, terrain } from "./world/walking";
 
 if (!/Windows NT/.test(navigator.userAgent)) document.documentElement.classList.add("touch-controls");
 
@@ -36,43 +36,52 @@ const map: Catalog = await index.json();
 const preference = rendererPreference();
 const { scene, camera, renderer, render, resize, lights, shadow, gpu, setSky } = await createView(map, id, preference === "gl");
 const recording = import.meta.env.MODE === "director" && !multiplayer;
+const { stream, setTime } = campusStream(scene, map, shadow, lights);
+function applySky(state: SkyState) {
+  setTime(state.minuteOfDay);
+  setSky(state);
+}
 let nextSky: SkyState;
 const weather = observeWeather(id, multiplayer, query.get("time"),
-  recording ? state => { nextSky = state; } : setSky, history.state?.weather);
-const stream = campusStream(scene, map, shadow, lights);
+  recording ? state => { nextSky = state; } : applySky, history.state?.weather);
 const ground = terrain(map);
 const people = multiplayer ? visitors(scene, ground.elevation) : undefined;
-const position = { x: map.spawn[0], z: map.spawn[1] };
-let seq = 0, revision = 0, pendingJump = 0;
+const position = { x: map.spawn[0], y: 0, z: map.spawn[1] };
+let landsAt = 0;
+let seq = 0, revision = 0, pendingTeleport = 0;
 let previous = performance.now(), elapsed = 0, lastYaw = NaN;
 let pending: (Motion & { seq: number })[] = [];
-let arrival: { x: number; z: number } | undefined;
+let arrival: typeof position | undefined;
 function parameter(key: string) {
   const value = query.get(key)?.trim();
   if (value && Number.isFinite(Number(value))) return Number(value);
 }
 
 const x = parameter("x"), z = parameter("z");
-if (x !== undefined && z !== undefined && ground.open(x, z)) arrival = { x, z };
+if (x !== undefined && z !== undefined) {
+  const y = ground.floor(x, z, parameter("y"));
+  if (y !== undefined) arrival = { x, y, z };
+}
 const view = firstPerson(camera, renderer.domElement,
   arrival && parameter("yaw"), arrival && parameter("pitch"));
 if (query.has("x") || query.has("z")) {
-  for (const key of ["x", "z", "yaw", "pitch"]) query.delete(key);
+  for (const key of ["x", "y", "z", "yaw", "pitch"]) query.delete(key);
   history.replaceState(null, "", "?" + query);
 }
 if (!multiplayer && arrival) Object.assign(position, arrival);
 
+let viewpoint = { ...position };
 const ui = controls(id, map, {
   multiplayer, timePreview: weather.timePreview,
   pause: view.pause,
   viewpoint() {
-    return { x: camera.position.x, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x };
+    return { ...viewpoint, yaw: camera.rotation.y, pitch: camera.rotation.x };
   },
-  jump(p, spawn) {
-    if (spawn && id !== "panjin") view.faceNorth();
-    if (!session) { Object.assign(position, p); return; }
-    pendingJump = ++seq;
-    session.jump(p, seq);
+  teleport(p, spawn) {
+    if (spawn) view.faceNorth();
+    if (!session) { Object.assign(position, p); landsAt = 0; return; }
+    pendingTeleport = ++seq;
+    session.teleport(p, seq);
   },
   chat(text) { session?.chat(text); },
 });
@@ -84,23 +93,29 @@ const session = multiplayer ? connect(id, {
     if (!online) {
       lastYaw = NaN;
       people?.sync([]);
+      landsAt = 0;
       pending = [];
-      pendingJump = 0;
+      pendingTeleport = 0;
     }
   },
   state([self, ...others]) {
     ui.name(self.name);
     people?.sync(others);
-    if (pendingJump <= self.ack) pendingJump = 0;
+    if (pendingTeleport <= self.ack) pendingTeleport = 0;
+    if (revision !== self.revision) landsAt = 0;
     revision = self.revision;
     position.x = self.x;
+    position.y = self.y;
     position.z = self.z;
+    if (pending.some(input => input.jump && input.seq <= self.ack)) {
+      landsAt = Math.min(landsAt, performance.now() + (self.jumpMs ?? 0));
+    }
     // Replay only movement that the server has not yet acknowledged.
     pending = pending.filter(input => input.seq > self.ack);
     for (const input of pending) ground.move(position, input);
     if (arrival) {
-      pendingJump = ++seq;
-      session!.jump(arrival, seq);
+      pendingTeleport = ++seq;
+      session!.teleport(arrival, seq);
       arrival = undefined;
     }
   },
@@ -115,6 +130,7 @@ const quality = graphics(gpu, preference, () => { needsResize = true; }, () => {
   const target = multiplayer && arrival ? arrival : position;
   url.searchParams.set("x", String(target.x));
   url.searchParams.set("z", String(target.z));
+  if (target.y !== 0) url.searchParams.set("y", String(target.y));
   url.searchParams.set("yaw", String(camera.rotation.y));
   url.searchParams.set("pitch", String(camera.rotation.x));
   history.replaceState({ weather: weather.snapshot() }, "", url);
@@ -124,7 +140,7 @@ document.addEventListener("visibilitychange", quality.reset);
 new ResizeObserver(() => { needsResize = true; quality.reset(); }).observe(document.body);
 if (recording) {
   const { director } = await import("./shot");
-  Object.assign(window, { director: director(camera, ultra, stream, resize, render, () => setSky(nextSky)) });
+  Object.assign(window, { director: director(camera, ultra, stream, resize, render, () => applySky(nextSky)) });
 } else renderer.setAnimationLoop(now => {
   const dt = Math.min(Math.max(now - previous, 0), 100);
   previous = now;
@@ -139,11 +155,17 @@ if (recording) {
     needsResize = false;
   }
   elapsed = Math.min(elapsed + dt, 100);
+  const jump = view.takeJump() && now >= landsAt;
   if (!session) {
+    if (jump) landsAt = now + jumpDuration;
     ground.move(position, view.input(dt));
-  } else if (session.online && !pendingJump && elapsed >= 50 && pending.length < 60) {
+  } else if (session.online && !pendingTeleport && (elapsed >= 50 || (jump && elapsed > 0)) && pending.length < 60) {
     const input = view.input(elapsed);
-    if (input.x || input.z || lastYaw !== input.yaw) {
+    if (jump) {
+      landsAt = now + jumpDuration;
+      input.jump = true;
+    }
+    if (jump || input.x || input.z || lastYaw !== input.yaw) {
       ground.move(position, input);
       lastYaw = input.yaw;
       pending.push({ ...input, seq: ++seq });
@@ -152,8 +174,9 @@ if (recording) {
     elapsed = 0;
   }
   const predicted = { ...position };
-  if (session?.online && !pendingJump && pending.length < 60) ground.move(predicted, view.input(elapsed));
-  camera.position.set(predicted.x, 1.65 + ground.elevation(predicted.x, predicted.z), predicted.z);
+  if (session?.online && !pendingTeleport && pending.length < 60) ground.move(predicted, view.input(elapsed));
+  viewpoint = predicted;
+  camera.position.set(predicted.x, 1.65 + predicted.y + jumpHeight(landsAt - now) + ground.elevation(predicted.x, predicted.z), predicted.z);
   stream(camera, now, quality.preset);
   people?.update(camera, now, dt / 1000, viewHeight);
   ui.updateMinimap();

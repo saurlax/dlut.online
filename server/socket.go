@@ -11,28 +11,29 @@ import (
 )
 
 type command struct {
-	Type          string
-	Seq           uint64
-	Revision      int
-	X, Z, Yaw, MS float64
-	Run           bool
-	Text          string
+	Type             string
+	Seq              uint64
+	Revision         int
+	X, Y, Z, Yaw, MS float64
+	Run, Jump        bool
+	Text             string
 }
 
 type packet struct {
-	Type    string   `json:"type"`
-	Tick    uint64   `json:"tick,omitempty"`
-	Players []player `json:"players,omitempty"`
-	Name    string   `json:"name,omitempty"`
-	Text    string   `json:"text,omitempty"`
+	Type    string        `json:"type"`
+	Tick    uint64        `json:"tick,omitempty"`
+	Players []playerState `json:"players,omitempty"`
+	Name    string        `json:"name,omitempty"`
+	Text    string        `json:"text,omitempty"`
 }
 
 type client struct {
 	player
-	socket                       *websocket.Conn
-	events                       chan packet
-	lastMove, nextJump, nextChat time.Time
-	credit                       float64
+	socket                           *websocket.Conn
+	events                           chan packet
+	lastMove, nextTeleport, nextChat time.Time
+	landsAt                          time.Time
+	credit                           float64
 }
 
 func (c *client) queue(p packet) {

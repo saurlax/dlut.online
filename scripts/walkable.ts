@@ -3,6 +3,7 @@ import type { Building } from "../src/world/catalog.ts";
 type Terrain = {
   width: number; height: number;
   materials: string[]; materialRuns: number[];
+  collision?: unknown[];
   buildings: Pick<Building, "footprint" | "holes">[];
 };
 
@@ -14,7 +15,7 @@ export function blockedCells(map: Terrain) {
   for (let i = 0; i < materialRuns.length; i += 2) {
     const end = offset + materialRuns[i];
     const name = materials[materialRuns[i + 1]];
-    if (name === "water" || name === "outside") solid.fill(1, offset, end);
+    if (name === "water" || (name === "outside" && !map.collision)) solid.fill(1, offset, end);
     offset = end;
   }
 

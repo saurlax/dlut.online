@@ -25,21 +25,18 @@ button { cursor: pointer; background: transparent; min-height: 40px; padding: 0 
 button:hover { background: #102e3912 }
 button:focus-visible, input:focus-visible { outline: 3px solid #36bab8; outline-offset: 2px }
 button:disabled { opacity: .55; cursor: default }
-nav, #recent, #stick { position: absolute; z-index: 1; user-select: none }
+nav, #recent, #stick, #jumpButton { position: absolute; z-index: 1; user-select: none }
 nav, form, #tabs { display: flex; align-items: center; gap: 9px }
 nav {
-  inset: 0 var(--right) var(--bottom) auto;
-  align-items: flex-end; gap: 20px; pointer-events: none;
+  top: calc(12px + env(safe-area-inset-top)); right: var(--right);
+  gap: clamp(4px, 2vw, 16px); pointer-events: none;
 }
 nav button[hidden] { display: none }
 nav button {
-  height: 48px; display: flex; align-items: center; gap: 7px;
-  font-size: 16px; font-weight: 700; text-shadow: var(--shadow);
-  padding: 0; color: white; touch-action: manipulation; pointer-events: auto;
-}
-#settingsButton {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 0;
-  width: max-content;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-width: 48px; min-height: 54px; padding: 0; white-space: nowrap;
+  color: white; font-size: 13px; line-height: 1.2; font-weight: 700; text-shadow: var(--shadow);
+  touch-action: manipulation; pointer-events: auto;
 }
 :root:not(:fullscreen) .shrink, :root:fullscreen .expand { display: none }
 kbd {
@@ -47,7 +44,6 @@ kbd {
   border: 1.5px solid currentColor; border-radius: 5px; font: 700 13px/1 var(--font);
   box-shadow: 0 1px 3px #0006, inset 0 0 4px #0004;
 }
-#chatButton kbd { font-size: 17px; padding: 0 4px }
 svg { fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round }
 nav svg {
   width: 30px; stroke-width: 2.65;
@@ -97,6 +93,13 @@ form button {
 form button:hover { background: transparent; color: var(--author) }
 form svg { width: 23px; stroke-width: 2.3 }
 form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
+#jumpButton {
+  display: none; right: calc(var(--right) + 12px); bottom: calc(var(--bottom) + 64px);
+  width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 2px solid white;
+  color: white; background: #102e3926; filter: drop-shadow(0 1px 2px #0008); touch-action: none;
+}
+#jumpButton svg { width: 32px; stroke-width: 2.8 }
+#jumpButton:active { background: #ffffff55 }
 #stick {
   display: none; bottom: calc(var(--bottom) + 6px); left: calc(24px + env(safe-area-inset-left));
   width: 106px; height: 106px; border-radius: 50%; border: 2px solid white;
@@ -107,9 +110,7 @@ form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
 @media (pointer: coarse) and (hover: none) {
   .touch-controls {
     kbd { display: none }
-    nav { gap: 15px }
-    nav button { font-size: 15px; gap: 5px }
-    #stick { display: grid; place-items: center }
+    #stick, #jumpButton { display: grid; place-items: center }
     #recent { bottom: calc(var(--bottom) + 128px); width: 87vw }
   }
 }
@@ -121,9 +122,4 @@ form:has(input:placeholder-shown) button[type=submit] { visibility: hidden }
 }
 @media (max-width: 460px) {
   kbd { display: none }
-  nav { gap: 10px }
-}
-@media (max-width: 400px) {
-  #chatButton span, #settingsButton span { display: none }
-  nav button { min-width: 40px; justify-content: center }
 }
