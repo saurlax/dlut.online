@@ -2,7 +2,7 @@
 
 ## 沟通与写作
 
-- 默认用中文沟通。代码标识符、文件名和提交信息使用英文，文档与界面沿用现有语言。
+- 默认用中文沟通。代码标识符、文件名、提交信息、PR 标题和正文使用英文，文档与界面沿用现有语言。
 - 先给结论，再说明依据、适用条件和影响。指出判断中的不确定性及其来源。撰写正文时遵循[写作指南](.agents/guides/anti-defensive-writing.md)。
 
 ## 调研与范围
@@ -32,6 +32,8 @@
 - 本地修改、提交、推送和发布分别按用户授权执行。素材仅在明确要求时提交，使用普通 Git 跟踪，不使用 LFS。
 
 ## 验证与 Git
+
+- 创建或更新 PR 时遵循 [PR 模板](.github/pull_request_template.md)，保留各节并如实记录验证结果。功能与设计提案使用 [Issue 表单](.github/ISSUE_TEMPLATE/feature.yml)。
 
 - 前端修改后运行 `pnpm typecheck` 和 `pnpm build`，涉及渲染时检查浏览器画面。仅在验证资源打包时运行 `pnpm build:assets`。Go 修改后运行 `pnpm test` 和 `pnpm build:server`。文档修改核对链接、命令和差异。报告实际执行的检查与影响结果的限制。
 - 提交前检查工作区、差异与暂存清单，按明确路径暂存。使用英文 Conventional Commit。CI 只执行检查与编译。
