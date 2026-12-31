@@ -58,7 +58,15 @@ export function facade(material: T.MeshStandardNodeMaterial, masonry: boolean) {
   const film = smoothstep(0.54, 0.82, strand).mul(rainfall).add(wetness.mul(0.15))
     .mul(n.y.abs().oneMinus()).mul(closeDetail).clamp();
   const base = material.colorNode ?? materialColor;
-  const shade = masonry ? mineral(/brick/i.test(material.name)) : float(1);
+  let shade = masonry ? mineral(/brick/i.test(material.name)) : float(1);
+  if (material.name.startsWith("Pixel exterior")) {
+    // Keep the original window atlas. Add plaster grain and runoff only on opaque walls.
+    const wall = smoothstep(0.1, 0.35, materialColor.r).mul(n.y.abs().oneMinus());
+    const grain = texture(noise, p.div(1.5)).a.sub(0.5).mul(0.21);
+    const streaks = path.sub(0.5).mul(0.17);
+    const foot = smoothstep(0, 1.2, positionWorld.y).oneMinus().mul(0.3);
+    shade = grain.add(streaks).sub(foot).mul(wall).add(1);
+  }
   material.colorNode = base.mul(shade.mul(film.mul(-0.22).add(1)));
   material.roughnessNode = mix((material.roughnessNode as Scalar | null) ?? materialRoughness, 0.115, film);
 }

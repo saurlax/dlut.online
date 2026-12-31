@@ -68,6 +68,8 @@ export function packBuilding(directory: string, near: string, medium: string) {
 
 export function packHorizon(directory: string) {
   const raw = join(directory, "background.glb");
-  compress(raw, join(directory, "models", "horizon.glb"), ["-si", "0.55", "-se", "0.0002"]);
+  // A single integer grid across several kilometres collapses curb and road heights.
+  // Keep the shared terrain/road edges and the UVs of tiled street materials intact.
+  compress(raw, join(directory, "models", "horizon.glb"), ["-vpf", "-vtf", "-vt", "16", "-km"]);
   unlinkSync(raw);
 }

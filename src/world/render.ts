@@ -13,6 +13,7 @@ import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 import { traa } from "three/addons/tsl/display/TRAANode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
+import { smaa } from "three/addons/tsl/display/SMAANode.js";
 import { pixelRatio, type Preset } from "../quality";
 import type { SkyState } from "../weather";
 import type { Catalog } from "./catalog";
@@ -207,20 +208,24 @@ export async function createView(map: Catalog, campus: "eda" | "lingshui" | "pan
     const flare = preset.ultra && preset.bloom ? lensflare(color, { threshold: uniform(3.6), downSampleRatio: 4 }) : null;
     const illuminated = flare ? hdr.add(flare.getTextureNode().rgb.mul(lens.flare)) : hdr;
     const vignette = uv().sub(0.5).length().pow(2).mul(preset.ultra ? lens.vignette : 0.3364).oneMinus();
-    // Own the FXAA input explicitly so switching effects releases its full-size target.
+    // Own the input explicitly so switching effects releases its full-size target.
     const capture = import.meta.env.MODE === "director" && preset.ultra ?
       rtt(vec4(illuminated, 1), null, null, { depthBuffer: false }) : null;
     const image = capture ? photograph(capture, depth, world.getTextureNode("velocity"), camera).rgb : illuminated;
-    const display = renderOutput(vec4(image.mul(vignette), 1));
+    const linear = vec4(image.mul(vignette), 1);
+    const morphological = preset.volume && !preset.ultra;
+    const display = morphological ? linear : renderOutput(linear);
     const input = rtt(preset.ultra ? grade(display) : display, null, null, { depthBuffer: false });
     const temporal = preset.ultra ? traa(input, depth, world.getTextureNode("velocity"), camera) : null;
-    const pipeline = new T.RenderPipeline(renderer, temporal ?? fxaa(input));
+    const edges = morphological ? smaa(input) : null;
+    const pipeline = new T.RenderPipeline(renderer, edges ? renderOutput(edges) : temporal ?? fxaa(input));
     pipeline.outputColorTransform = false;
     return {
       pipeline, exposure,
       dispose() {
         pipeline.dispose();
         temporal?.dispose();
+        edges?.dispose();
         bounce?.dispose();
         exposure?.dispose();
         flare?.dispose();

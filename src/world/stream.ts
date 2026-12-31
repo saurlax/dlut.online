@@ -1,6 +1,6 @@
 import type { Preset } from "../quality";
 import * as T from "three/webgpu";
-import { materialColor, materialRoughness, materialMetalness, mix, positionView, smoothstep, vec3 } from "three/tsl";
+import { materialColor, materialRoughness, materialMetalness, mix, output, positionView, smoothstep, vec3, vec4 } from "three/tsl";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { read, type Building, type Catalog, type Plant } from "./catalog";
@@ -65,6 +65,7 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       const count = node.geometry.getAttribute("position").count;
       node.geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(count * 2), 2));
     }
+    if (map) map.anisotropy = 8;
     const paved = /^(Road · |EPDM granules|Ivory edge|Graphite asphalt|Center line|Plaza granite|Granite inlay|Coral walkway)/.test(node.material.name);
     const hedge = /^(Topiary|Hedge tips|Barberry)/.test(node.material.name);
     const glass = /glazing|glass/i.test(node.material.name) && !/opaque|photo/i.test(node.material.name);
@@ -78,14 +79,16 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
     T.MeshStandardMaterial.prototype.copy.call(material, node.material);
     node.material = material;
     if (horizon) {
-      node.layers.enable(1);
-      const material: T.MeshStandardNodeMaterial = node.material;
       material.fog = false;
       const haze = positionView.length().mul(density).mul(-0.45).exp().oneMinus();
-      material.colorNode = mix(materialColor, mist, haze);
-      return;
+      // Apply airlight after lighting so terrain vertex colors do not tint the haze.
+      material.outputNode = vec4(mix(output.rgb, mist, haze), output.a);
+      if (!paved) {
+        node.layers.enable(1);
+        return;
+      }
     }
-    node.castShadow = !building.surface && building.castShadow !== false;
+    node.castShadow = !horizon && !building.surface && building.castShadow !== false;
 
     node.receiveShadow = true;
     if (node.material.name === "Terrace grass") terraceGrass(node.material);
@@ -95,7 +98,6 @@ async function detailed(building: Pick<Building, "x" | "z"> & { surface?: string
       node.material.envMapIntensity = 2.1;
       node.material.color.lerp(new T.Color(0x7194a5), 0.34);
     }
-    if (node.material.map) node.material.map.anisotropy = 8;
     if (node.material.name.startsWith("Pixel exterior")) {
       // Older facades bake walls and windows into one atlas. Isolate cool dark panes.
       node.material.envMapIntensity = 1.6;

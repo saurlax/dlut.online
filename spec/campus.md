@@ -30,11 +30,17 @@
 
 ## 道路与铺装
 
+凌水按 `references/shared/mapping/osm-world-frame.json` 配准校界、道路、建筑和高程。WGS84 原点为东经 121.520186°、北纬 38.881499°。纬差每度按 111320 米换算，经差另乘原点纬度的余弦。OSM 确定平面位置，GLO-30 提供周边地势，正射图和街景补充树位及立面细节。
+
 三个校区在 `Scenery/roads-<x>-<z>` 中维护车行道、路缘和石板路，分块边长 384 米，名称记录块中心。开发区双湖步道、湖道和翔广场各自保留独立模型。沿线的道路依据归档的 OpenStreetMap 中心线和校区修订记录布置，缺少实测宽度时按道路类型估算。
 
 - 在 Blender 中编辑分块下的闭合曲线。修改交叉口时同时检查相邻块、路缘开口和步道端点。隐藏集合 `Road centerlines · OSM` 保存参考中心线、道路编号和估计宽度，移动参考线不会改变成品轮廓。
 - `Pavement` 几何节点组填充轮廓、挤出厚度并生成 UV 和材质。凌水和盘锦的路面与步道顶面齐平，路缘高出 1.8 厘米。开发区校内石板路及学苑桥两端步道抬高 12 厘米，使用对应的通行面。贴图打包在各校区的 Blender 文件中。
 - [导出脚本](../scripts/blender.py)对带 `road_surface` 的物体读取修改器求值后的朝上面片，将道路类别写入草地或林地上的一米格，供导览图和植被避让使用。水域与校界的地表分类由 `Ground` 决定。三维轮廓随分块 GLB 导出。
+
+## 凌水周边
+
+凌水以 [OSM 校界](https://www.openstreetmap.org/way/443031231) 向外约 480 米内的地面道路和步道补齐街区。校外铺装按地形三角面分段，避开已有校内道路及建筑。校内车道、路缘、步道和广场使用相接的独立轮廓。校外楼体沿用 OSM 占地，距校界约 330 米内的窗列和女儿墙按楼体尺寸估算。山坡按 GLO-30 起伏和 OSM 林地分布着色，路旁树列参考 OSM 行道树记录，东侧林带密度参考[校园正射影像图第 22 页](https://sthj.ln.gov.cn/sthj/zfxxgk/fdzdgknr/xzxkxxgk/czzj/hbzxzjxm/2024092515455333124/2024092515450714943.pdf#page=22)。道路编号和影像来源见 `references/lingshui/mapping/perimeter-2026.json`。
 
 ## 开发区周边与学苑桥
 
@@ -97,6 +103,7 @@
 
 ## 资料来源
 
+- 凌水周边地表和楼体使用 Poly Haven 的 [抹灰](https://polyhaven.com/a/rough_plaster_03)、[混凝土](https://polyhaven.com/a/concrete_wall_007)和[草岩地表](https://polyhaven.com/a/aerial_grass_rock)纹理，适用 [CC0](https://polyhaven.com/license)。原图和来源清单保存在 `references/shared/materials/`，模型使用按材质底色调制的明度纹理。
 - [大连理工大学校友会 2024 年回顾](https://alumni.dlut.edu.cn/info/1004/14902.htm)记载凌水湖引入六只黑天鹅及野鸭来访。天鹅数量取自引入记录。
 - 猫狗参考[校园流浪猫救助报道](https://finance.sina.com.cn/tech/roll/2026-07-31/doc-inikshrr1336913.shtml)、[盘锦校区“喵呜屋”项目](https://pjxqtw.dlut.edu.cn/info/1067/10141.htm)和[保卫处流浪犬记录](https://gach.dlut.edu.cn/info/1079/9204.htm)。
 - [开发区校区](https://drise.dlut.edu.cn/info/1027/6803.htm)位于大黑山南麓，[盘锦校区](https://yx.dlut.edu.cn/pjxq/dlwz.htm)位于辽河入海口西侧。开发区野猪采用玩家提供的待核实目击线索。两校区的野鸭、各校区猫狗的分布及所有动物路线均为场景设计。
